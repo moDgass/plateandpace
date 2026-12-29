@@ -46,6 +46,9 @@ const goods={
 // Optional cuts and dry staples. The units here are for a recipe, not a whole retail package.
 // Check each local package separately. Macro estimates remain marked as such.
 Object.assign(goods,{
+ tofu:['Organic extra-firm tofu','14 oz',329,14/3,3,'oz',90,9,3,4.5,0,0,'https://www.kroger.com/p/nasoya-extra-firm-tofu/0002548400012'],
+ turkey:['Lean ground turkey','16 oz',549,4,4,'oz raw',170,22,0,8,0,0,'https://www.jennieo.com/products/lean-ground-turkey-raised-with-no-antibiotics-ever/'],
+ tuna:['Light tuna in water','2.6 oz pouch',159,1,2.6,'oz',70,17,0,.5,0,0,'https://starkist.com/product/light-tuna-in-water-pouch/'],
  whiteRice:['Long-grain white rice','32 oz',219,20.15,45,'g dry',160,3,36,0,0,1],
  beef:['85% lean ground beef','16 oz',639,4,4,'oz raw',240,21,0,17,0,1],
  cheddar:['Cheddar cheese','8 oz',249,8,1,'oz',110,7,1,9,0,1],
@@ -100,9 +103,9 @@ const peanutStep='Whisk warm water into the peanut butter one spoonful at a time
 const beanStep='Rinse and drain the beans. Warm them with a splash of water until steaming, then crush about a third with the back of a spoon.'
 const sourcePath='https://www.budgetbytes.com/'
 function recipe(n,tag,mins,items,steps,options={}){
- const allergens={eggs:'egg',yogurt:'dairy',cheddar:'dairy',bread:'wheat',macaroni:'wheat',wraps:'wheat',pb:'peanut',salmon:'fish'}
- const avoid=Array.from(new Set([...Object.keys(items).map(k=>allergens[k]).filter(Boolean),...(items.salmon?['soy']:[])]))
- meals.push({n,tag,mins,items,how:steps.join(' '),avoid,meat:!!(items.chicken||items.beef||items.salmon),fish:!!items.salmon,...options})
+ const allergens={tofu:'soy',tuna:'fish',eggs:'egg',yogurt:'dairy',cheddar:'dairy',bread:'wheat',macaroni:'wheat',wraps:'wheat',pb:'peanut',salmon:'fish'}
+ const avoid=Array.from(new Set([...Object.keys(items).map(k=>allergens[k]).filter(Boolean),...(items.salmon||items.tuna?['soy']:[])]))
+ meals.push({n,tag,mins,items,how:steps.join(' '),avoid,meat:!!(items.chicken||items.beef||items.salmon||items.turkey||items.tuna),fish:!!(items.salmon||items.tuna),...options})
 }
 recipe('Southwest chicken & black bean rice','chicken',35,{chicken:1.25,whiteRice:2,beans:1,corn:1,cheddar:1},[riceStep,henStep,'Drain the beans and corn and stir them into the skillet with a few spoonfuls of water. Simmer until hot and fold in the rice.','Scatter the torn cheddar on top and cover for a minute to melt. Divide the chicken evenly across the bowls.'],{inspiration:sourcePath+'southwest-chicken-skillet/'})
 recipe('Peanut chicken & vegetable rice','chicken',35,{chicken:1.5,whiteRice:2,vegMix:1.5,pb:1.25},[riceStep,peanutStep,henStep,'Drain the vegetables and heat through in the pan. Remove from heat, toss with half the sauce and spoon over the rice. Drizzle with the remaining sauce.'],{inspiration:sourcePath+'chicken-in-peanut-sauce/'})
@@ -133,6 +136,16 @@ recipe('Pan-crisped chicken & vegetable pilaf','chicken',35,{chicken:1,whiteRice
 recipe('Golden chicken & black bean skillet','chicken',35,{chicken:1,whiteRice:2.5,beans:1,oil:1.5},[riceStep,henStep,'Remove the chicken and stir the drained beans into half the oil. Crush a few beans, add a splash of water and warm through.','Toss the rice and chicken in the remaining oil until lightly browned. Serve the beans over the rice.'])
 recipe('Sizzling beef & vegetable rice','beef',30,{beef:.75,whiteRice:3,oil:.5,vegMix:1.5},[riceStep,beefStep,'Push the beef to one side, then add the oil and well-drained vegetables. Cook until the edges begin to brown.','Fold in the rice. Spread out in a thin layer and cook for another minute, then toss and divide between bowls.'])
 // Extra directions for the original recipes. Always measure from the scaled shopping lines.
+// Keep existing built-in meal indices stable. Extra recipes appear when requested.
+const previousMealCount=meals.length
+const tofuStep='Drain and pat the tofu dry, then cut it into even cubes. Heat the measured oil over medium heat. Turn the cubes gently until browned and hot throughout, following the package instructions.'
+const turkeyStep='Keep raw poultry and utensils apart from prepared food. Brown the turkey in a skillet, breaking up large pieces. Check the center with a food thermometer for 165°F (74°C). Wash hands, surfaces and utensils after handling raw turkey.'
+recipe('Crispy tofu & broccoli rice bowl','tofu',30,{tofu:2,broccoli:1.5,whiteRice:1.5,oil:.5},[riceStep,tofuStep,'Steam the broccoli according to its package. Layer broccoli and tofu over the rice.'],{preference:'tofu'})
+recipe('Spinach & tomato tofu scramble','tofu',15,{tofu:2,spinach:.5,tomatoes:1,oil:.4,avocado:1},[tofuStep,'Break the cubes into crumbles. Stir in washed spinach and halved tomatoes until the greens wilt. Top with sliced avocado.'],{am:true,preference:'tofu'})
+recipe('Ground turkey & black bean bowl','turkey',30,{turkey:1.5,beans:1,whiteRice:1.5,corn:.5},[riceStep,turkeyStep,beanStep,'Drain and heat the corn. Spoon over rice with the cooked turkey and beans.'],{preference:'turkey'})
+recipe('Turkey & egg breakfast wrap','turkey',20,{turkey:1,eggs:2,wraps:1,spinach:.25},[turkeyStep,'Fold in washed spinach until wilted.',eggStep,'Warm the tortilla as directed, fill with turkey and egg, then roll.'],{am:true,preference:'turkey'})
+recipe('Tuna & avocado rice bowl','tuna',25,{tuna:1,whiteRice:1.5,avocado:1,corn:1,spinach:.4},[riceStep,'Rinse the spinach and slice the avocado. Drain and heat the corn. Layer over the rice and flake in the ready-to-eat tuna.'],{preference:'tuna'})
+recipe('Tuna & bean wraps','tuna',10,{tuna:1,wraps:2,beans:1,tomatoes:1,spinach:.25},[beanStep,'Wash and chop spinach and tomatoes. Flake the ready-to-eat tuna over the beans. Warm the tortillas, divide the filling and roll.'],{preference:'tuna'})
 const tips={
  0:'Use the liquid ratio on the oat label and stir often as the mixture thickens. Mash half the banana into the warm oats and slice the rest on top.',
  1:'Cool the prepared berries before assembly. Add the granola just before eating so it stays crisp.',
@@ -172,7 +185,7 @@ function energy(sex,activity,age,cm,kg){
  [[584.90,7.01,5.72,11.71],[575.77,7.01,6.60,12.14],[710.25,7.01,6.54,12.34],[511.83,7.01,9.07,12.56]]
  const [a,b,c,d]=coeff[activity];return Math.round((a-b*age+c*cm+d*kg)/10)*10
 }
-const defaults=()=>({area:-1,budget:2200,basis:'portion',people:1,likes:[],goal:'maintain',cal:2000,protein:100,style:'mix',favorite:'Any',veg:false,avoid:[],count:3,prices:{},pantry:[],custom:false,fee:0})
+const defaults=()=>({area:-1,budget:2200,basis:'portion',people:1,skips:[],likes:[],goal:'maintain',cal:2000,protein:100,style:'mix',favorite:'Any',veg:false,avoid:[],count:3,prices:{},pantry:[],custom:false,fee:0})
 const diets={any:'No restriction',vegetarian:'Vegetarian',vegan:'Vegan',pescatarian:'Pescatarian',carnivore:'Carnivore'}
 const dietOf=p=>p.diet&&Object.hasOwn(diets,p.diet)?p.diet:p.veg?'vegetarian':'any'
 function dietOK(m,p){
@@ -183,9 +196,18 @@ function dietOK(m,p){
  if(d==='vegan')return m.vegan===true||(!m.brand&&!m.meat&&!m.avoid.includes('egg')&&!m.avoid.includes('dairy')&&!m.items.granola&&!m.items.bread)
  return !m.meat
 }
+// Match any relevant ingredient, including secondary proteins, rather than just the recipe category.
+const foods={chicken:'Chicken',beef:'Beef & steak',fish:'Fish',salmon:'Salmon',tuna:'Tuna',turkey:'Turkey',pork:'Pork',eggs:'Eggs',beans:'Black beans',yogurt:'Greek yogurt',cheddar:'Cheese',pb:'Peanut butter',rice:'Rice',oats:'Oats',pasta:'Pasta',bread:'Bread & toast',wraps:'Tacos & wraps',bowls:'Grain bowls',sandwich:'Sandwiches & burgers',greens:'Salads & greens',spinach:'Spinach',avocado:'Avocado',broccoli:'Broccoli',tomatoes:'Tomatoes',corn:'Sweet corn',banana:'Bananas',berries:'Berries',potatoes:'Potatoes',tofu:'Tofu',pizza:'Pizza'}
+const foodNames={chicken:/\b(chicken|poultry)\b/i,beef:/\b(beef|steak|cheeseburger)\b/i,fish:/\b(fish|tuna|salmon|cod|tilapia)\b/i,salmon:/\bsalmon\b/i,tuna:/\btuna\b/i,turkey:/\bturkey\b/i,pork:/\b(pork|ham|bacon|carnitas)\b/i,eggs:/\beggs?\b/i,beans:/\bbeans?\b/i,yogurt:/\byogh?urt\b/i,cheddar:/\b(cheese|cheddar|feta|mozzarella)\b/i,pb:/peanut butter/i,rice:/\brice\b/i,oats:/\boat(s|meal)?\b/i,pasta:/\b(pasta|noodles|macaroni|rotini|spaghetti|mac)\b/i,bread:/\b(bread|toast)\b/i,wraps:/\b(wraps?|tacos?|burritos?|tortillas?|quesadillas?)\b/i,bowls:/\bbowls?\b/i,sandwich:/\b(sandwich(es)?|burgers?)\b/i,greens:/\b(salads?|greens?|lettuce|kale|spinach)\b/i,spinach:/spinach/i,avocado:/avocado|guacamole/i,broccoli:/broccoli/i,tomatoes:/\btomato(es)?\b/i,corn:/\bcorn\b/i,banana:/banana/i,berries:/berr(y|ies)/i,potatoes:/potato|fries/i,tofu:/\b(tofu|sofritas)\b/i,pizza:/\bpizza\b/i}
+function hasFood(m,k){
+ if(!Object.hasOwn(foods,k))return false
+ const it=m.items||{}
+ if(it[k]||m.tag===k||k==='rice'&&it.whiteRice||k==='pasta'&&it.macaroni||k==='fish'&&m.fish||k==='greens'&&it.spinach)return true
+ return foodNames[k].test(m.n)
+}
 function valid(i,p){
  const m=meals[i]
- return !!m&&!m.manualOnly&&dietOK(m,p)&&!m.avoid.some(k=>p.avoid.includes(k))&&!(m.brand&&(p.style==='home'||!branch(i,p.area)))&&
+ return !!m&&(!m.preference||p.likes?.includes(m.preference))&&!m.manualOnly&&!(p.skips||[]).some(k=>hasFood(m,k))&&dietOK(m,p)&&!m.avoid.some(k=>p.avoid.includes(k))&&!(m.brand&&(p.style==='home'||!branch(i,p.area)))&&
   !(m.custom||m.unchecked&&(p.avoid.length||dietOf(p)!=='any'))
 }
 // Pack changes only affect purchase quantity and cost. A recipe substitution
@@ -196,7 +218,7 @@ function noPrice(k,p){return !p.packageChoices?.[k]&&goods[k].unpriced&&p.prices
 const equivalents={rice:'whiteRice',whiteRice:'rice',beans:'corn',corn:'beans'}
 function alternative(i,k,p){
  const m=meals[i],to=equivalents[k]
- if(!to||!m?.items?.[k]||m.items[to]||p.avoid.length||!dietOK(m,p)||goods[k][5]!==goods[to][5])return
+ if(!to||p.skips?.includes(to)||p.skips?.includes('rice')&&to==='whiteRice'||!m?.items?.[k]||m.items[to]||p.avoid.length||!dietOK(m,p)||goods[k][5]!==goods[to][5])return
  return to
 }
 function substitute(i,k,p){
@@ -267,7 +289,7 @@ function plans(p){
    const row=info([i,q],p),items=Object.entries(row.items)
    const missing=items.some(([k])=>noPrice(k,p)&&(!cart||!p.pantry.includes(k)))
    const extra=(out&&branch(i,p.area).estimate&&p.prices[priceKey(i,p)]==null ? .026 : 0)+
-    (m.unchecked ? .012 : 0)+(p.likes?.length&&!p.likes.includes(m.tag) ? .028 : 0)+(missing ? 12 : 0)+
+    (m.unchecked ? .012 : 0)+(p.likes?.length&&!p.likes.some(k=>hasFood(m,k)) ? .055 : 0)+(missing ? 12 : 0)+
     Math.max(q-1.5,0)*.009+Math.max(q-2.5,0)*.018+Math.abs(row.facts[0]-goalC*share(l)/totalShare)/normC*.032+
     (out&&l!=='Lunch' ? .0005 : 0)
    return {i,q,c:row.facts[0],pr:row.facts[1],out:+out,fav:m.brand===p.favorite,extra,
@@ -333,7 +355,7 @@ function swapOptions(plan,j,p){
  }).sort((a,b)=>a.score-b.score)
 }
 function priceKey(i,p){return (meals[i].code||i)+'@'+(branch(i,p.area)?.key??p.area)}
-return {packYield,noPrice,alternative,substitute,diets,dietOf,dietOK,sizes,swapOptions,extras,areas,locs,shops,gyms,machines,goods,meals,refs,maps,branch,dist,energy,defaults,valid,price,info,totals,slots,choices,plans,nearbyMenu,priceKey}
+return {previousMealCount,foods,foodNames,hasFood,packYield,noPrice,alternative,substitute,diets,dietOf,dietOK,sizes,swapOptions,extras,areas,locs,shops,gyms,machines,goods,meals,refs,maps,branch,dist,energy,defaults,valid,price,info,totals,slots,choices,plans,nearbyMenu,priceKey}
 })()
 // Drive Thru Index typical pickup prices in cents. See app.js for the source of each series.
 const pricesByState=[{"AL":655,"TX":659,"GA":659,"NC":659,"TN":659,"SC":659,"OK":659,"LA":659,"MS":659,"KY":665,"AR":665,"WV":665,"IN":675,"KS":675,"ID":675,"VA":679,"OH":679,"UT":679,"WI":679,"IA":679,"FL":685,"PA":685,"MO":685,"NM":685,"ND":685,"SD":685,"MI":689,"NV":689,"NE":689,"MD":699,"IL":699,"MN":699,"MT":699,"AZ":709,"DE":709,"WY":709,"NJ":725,"CO":725,"ME":725,"NH":735,"MA":739,"OR":739,"RI":739,"CT":745,"NY":749,"WA":749,"CA":799,"HI":825,"DC":759},{"ND":915,"WY":915,"MN":920,"KS":920,"MS":920,"MO":935,"WV":935,"OH":950,"NC":950,"MI":950,"AL":950,"OK":950,"TX":965,"FL":965,"IL":965,"GA":965,"CO":965,"IN":965,"SC":965,"NV":965,"KY":965,"UT":965,"TN":970,"NE":980,"AR":980,"LA":980,"MT":980,"VA":995,"WA":995,"OR":995,"IA":995,"ID":995,"NM":995,"SD":995,"AZ":1010,"WI":1010,"PA":1015,"MD":1015,"NH":1015,"DE":1015,"MA":1020,"RI":1020,"NJ":1035,"CT":1035,"ME":1035,"VT":1035,"CA":1070,"NY":1135,"DC":1035},{"LA":189,"KS":189,"TX":199,"TN":199,"AL":199,"WV":199,"NM":199,"HI":199,"SD":199,"ND":199,"WY":199,"VT":199,"NC":209,"IN":219,"GA":219,"KY":219,"MS":219,"ID":219,"CO":229,"MN":229,"MD":229,"IA":229,"NE":229,"DE":229,"FL":239,"MO":239,"VA":239,"OK":239,"SC":239,"OH":249,"MI":249,"WI":249,"WA":249,"AR":249,"NV":249,"PA":259,"UT":259,"CA":269,"NY":269,"NH":279,"ME":279,"MT":280,"OR":289,"MA":289,"CT":289,"AK":289,"IL":299,"AZ":299,"NJ":299,"RI":299,"DC":249}]

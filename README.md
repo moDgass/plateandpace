@@ -4,6 +4,12 @@
 
 A meal planner that shows what you eat and what you buy. It combines a daily food budget, nutrition goals, nearby places and workouts. The cost of a portion can be much lower than the price of the packages you need to buy.
 
+## Start with a conversation
+
+[Plan with Pace](https://modgass.github.io/plateandpace/#coach) turns short phrases or quick choices into an editable meal and workout plan. Try “I live in Bloomington, IN. I spend $140 a week, like chicken and rice, skip dairy and lift at home.” Check the selections before applying them. The guide uses a local phrase matcher. It discards messages and sends no chat transcript to a server. Verify ingredients separately with food providers.
+
+Use the [workout guide](https://modgass.github.io/plateandpace/#workout-chat) to set a level, equipment, time and demonstration figure. Open a lift to see start and finish poses, change variations or log weight, reps and effort. Workout history offers editing, deletion and separate opt-in saving in this browser. The privacy reset clears both plans and workout history.
+
 ## Try a comparison
 
 1. Open the [Bloomington sample](https://modgass.github.io/plateandpace/#packs-bloomington) in a fresh browser profile.

@@ -2,6 +2,7 @@
 const {areas,locs,shops,gyms,machines,goods,meals,refs,maps,branch,dist,energy,defaults,valid,price,info,totals,slots,choices,plans}=PP
 const $=s=>document.querySelector(s)
 const paths={
+ spark:'M10 2l2.6 7.4L20 12l-7.4 2.6L10 22l-2.6-7.4L1 12l6.4-2.6Z M19 1v6m-3-3h6',
  barcode:'M3 4v16M6 5v14M10 4v16M12 5v14M16 4v16M20 4v16M22 5v14',
  search:'M16 16l5 5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z',
  Meals:'M4 3v6q0 4 4 4t4-4V3M8 3v18M19 21V3Q14 8 15 14h4',
@@ -26,7 +27,7 @@ const money=c=>'$'+(c/100).toFixed(2)
 const num=n=>Number(n.toFixed(2))
 const ext=(url,name)=>`<a href="${url}" target="_blank" rel="noreferrer noopener">${name} ${ic('external',14)}</a>`
 const btn=(doit,name,cls='btn')=>`<button type="button" class="${cls}" data-do="${doit}">${name}</button>`
-const options=(list,sel)=>list.map(([v,l])=>`<option value="${v}" ${v==sel?'selected':''}>${l}</option>`).join('')
+const options=(list,sel)=>list.map(([v,l])=>`<option value="${v}" ${String(v)===String(sel)?'selected':''}>${l}</option>`).join('')
 const select=(name,label,list,sel)=>`<label>${label}<select name="${name}">${options(list,sel)}</select></label>`
 const field=(name,label,value,min,max,step=1)=>`<label>${label}<input type="number" required name="${name}" step="${step}" min="${min}" max="${max}" value="${value}" inputmode="${step===1?'numeric':'decimal'}"></label>`
 const check=(name,value,label,on)=>`<label class="check"><input type="checkbox" name="${name}" value="${value}" ${on?'checked':''}>${label}</label>`
@@ -53,12 +54,12 @@ const addr=i=>branch(i,p.area)
 const portion=q=>q===1?'1 serving':q+' servings'
 const main=$('main'),dialog=$('dialog')
 let view='Meals',p=defaults(),plan=[],saved=false,filter='All',variants=[]
-let training={place:'Home',kind:'Strength',mins:40,gym:0,gear:{},homeGear:[],done:[],split:'full',phase:0,effort:'hard',swaps:{},sets:{}}
+let training={place:'Home',kind:'Strength',mins:40,gym:0,gear:{},homeGear:[],done:[],split:'full',phase:0,effort:'easy',level:'Beginner',figure:'Male',unit:'lb',swaps:{},sets:{}}
 const key='plate-pace-pilot-v1'
 dialog.addEventListener('close',()=>{if(!dialog.open)dialog.replaceChildren()})
 function persist(){
  if(!saved||spot?.gps||PP.extras.length||!plan.length||plan.some(([i])=>!!meals[i].custom))return
- try{localStorage.setItem(key,JSON.stringify({version:4,p,plan,spot}))}
+ try{localStorage.setItem(key,JSON.stringify({version:5,p,plan,spot}))}
  catch{saved=false;toast('Saving is blocked. This plan stays in this tab.')}
 }
 let toastId
@@ -322,9 +323,10 @@ function mealRow(r,j){
  <button class="swap" data-do="swap:${j}" aria-label="Swap ${label.toLowerCase()}" title="Swap ${label}">${ic('swap',18)}<span>Swap</span></button></article>`
 }
 function menu(){
- if(!plan.length)return heading('No matching meals','This area has no match for all of your eating occasions.',btn('prefs','Change preferences','btn dark'))+'<p>Try a different number of meals or choose another location. Your ingredient filters are still active.</p>'+menuShortcut()
+ if(!plan.length)return heading('No matching meals','This area has no match for all of your eating occasions.',btn('coach','Plan with Pace','btn coach-cta')+btn('prefs','Change preferences','btn dark'))+'<p>Try a different number of meals or choose another location. Your ingredient filters are still active.</p>'+menuShortcut()
  const t=totals(plan,p),[cal,protein,carbs,fat]=t.facts, n=Object.keys(t.basket).filter(k=>!p.pantry.includes(k)).length+shoppingEntries().length
  const checks=[]
+ if(t.rows.some(r=>r.m.preference))checks.push('New protein recipes use estimated package prices unless you enter a price. Check each ingredient for its label.')
  if(t.portionMissing&&!t.missing)checks.push('Portion costs exclude missing prices. Enter a package price to complete the estimate.')
  if(t.unpriced)checks.push(t.unpriced+' product'+(t.unpriced===1?' needs':'s need')+' a store price. Checkout is a subtotal.')
  if(p.skipRecipes)checks.push('Meal ingredients are excluded from grocery checkout. You can include them in Compare stores.')
@@ -339,7 +341,7 @@ function menu(){
  if(protein<p.protein)checks.push((p.protein-protein)+' g short of your protein goal.')
  if(spot&&t.rows.filter(r=>r.m.brand).length<(p.style==='mix'?1:p.style==='out'?2:0))checks.push('Fewer restaurant meals fit your choices.')
  if(p.favorite!=='Any'&&p.style!=='home'&&!t.rows.some(r=>r.m.brand===p.favorite))checks.push(p.favorite+' is missing from this plan.')
- return heading('Your daily plan',(spot?'Planning for '+city():'Choose a location for nearby prices')+' · '+(p.custom?'Your targets':'Sample targets'),btn('prefs',ic('tune')+(p.custom?'Preferences':'Personalize'),'btn dark'))+
+ return heading('Your daily plan',(spot?'Planning for '+city():'Choose a location for nearby prices')+' · '+(p.custom?'Your targets':'Sample targets'),btn('coach',ic('spark',17)+'Plan with Pace','btn coach-cta')+btn('prefs',ic('tune')+(p.custom?'Preferences':'Personalize'),'btn dark'))+
  summary(t)+(checks.length?`<div class="notice">${ic('info')}<div>${checks.join(' ')}</div></div>`:'')+
  `<div class="layout"><section class="mealset"><div class="between section-title"><h2>Today’s meals</h2>${btn('shuffle',ic('refresh',16)+'New mix','textbtn')}</div>
  <div class="stack">${t.rows.map(mealRow).join('')}</div>
@@ -351,32 +353,42 @@ function menu(){
  <div class="bill"><div><span>Grocery packages</span><b>${money(t.packages)}${t.unpriced?'+':''}</b></div><div><span>Restaurant orders</span><b>${money(t.orders)}</b></div>${PP.extras.length?'<div><span>Added items</span><b>'+money(t.additions)+(t.missing?'+':'')+'</b></div>':''}${p.fee?'<div><span>Extras</span><b>'+money(p.fee)+'</b></div>':''}
  <div><strong>${t.missing||t.unpriced?"Known subtotal":"Est. checkout"}</strong><strong>${money(t.checkout)}${t.missing||t.unpriced?'+':''}</strong></div></div>
  <p class="fine">${selectedMarket()?selectionLabel()+' · ':''}Portions cost ${money(t.portion)}${t.portionMissing?' + unpriced items':''}. Checkout includes full packages, excluding pantry items.</p>${packShortcut(t)}${btn('cart','View shopping list '+ic('arrow'),'btn subtle wide')}${btn('compare',ic('swap',16)+'Compare grocery prices','btn dark wide')}${btn('shop',ic('search',16)+'Find a product','btn subtle wide')}</section>
- <section class="pacer"><div class="badge">${ic('Workouts',23)}</div><div><span class="eyebrow">Today’s workout</span><h3>${routineName()}</h3><p>${training.mins} min · ${placeName()}</p></div><button class="round" data-go="Workouts" aria-label="Open workout">${ic('arrow',19)}</button></section>
+ <section class="pacer"><div class="badge">${ic('Workouts',23)}</div><div><span class="eyebrow">Today’s workout</span><h3>${routineName()}</h3><p>${training.mins?training.mins+' min':'No time limit'} · ${placeName()}</p></div><button class="round" data-go="Workouts" aria-label="Open workout">${ic('arrow',19)}</button></section>
  <button class="textbtn save" data-do="privacy">${ic(saved?'check':'info',16)}${saved&&!PP.extras.length&&!plan.some(([i])=>meals[i].custom)?'Saved on this device':'Session only · Manage saving'}</button></aside></div>
  <p class="caution">Prices in USD. Dated listings can change. Unconfirmed prices and nutrition are estimates. Add taxes, tips or delivery in the shopping list. Food images are illustrations.</p>`
 }
 
 const excludes={peanut:'Peanuts',nuts:'Tree nuts',egg:'Eggs',dairy:'Dairy',soy:'Soy',sesame:'Sesame',wheat:'Wheat',fish:'Fish',shellfish:'Shellfish'}
-const foodTags={beef:'Beef',fish:'Fish',oats:'Oatmeal & fruit',yogurt:'Yogurt & smoothies',eggs:'Egg breakfasts',bowls:'Rice & bean bowls',pasta:'Pasta',chicken:'Chicken',sandwich:'Sandwiches & burgers',wraps:'Tacos & wraps',greens:'Salads & greens'}
-const favorites=()=>[...new Set([...Object.values(catalog).map(x=>x[0]),...Object.keys(offers),...places.filter(r=>r.type==='Restaurants'&&recipesAt(r).length).map(r=>r.name)])].sort()
-function prefs(){
+const currentPlanPrefs=()=>p
+const foodTags=PP.foods
+const favorites=()=>[...new Set(meals.flatMap((m,i)=>m.brand&&!m.manualOnly&&!m.custom&&branch(i,p.area)?[m.brand]:[]))].sort()
+function budgetCaption(f){
+ const amount=Number(f.elements.budget.value),week=f.elements.period.value==='week',cart=f.elements.basis.value==='cart'
+ const value=Math.floor(Math.round(amount*100)/(week?7:1))
+ const title=amount>0&&amount<=10000?money(value)+' per day'+(week?' · weekly budget divided by 7':''):'Enter a food budget'
+ f.querySelector('#basis-explainer').innerHTML='<b>'+title+'</b><p>'+(cart?'Budget for the whole shop. Buying a $4 bag today counts all $4, even if you save three quarters for later. Mark ingredients you already own in your shopping list.':'Budget for what you eat. If you use a quarter of a $4 bag today, only $1 counts. You still pay $4 at the store. Use the separate checkout limit to track that total.')+'</p>'
+}
+function prefs(seed,near){
+ const state=seed||currentPlanPrefs(),brands=near||favorites(),p=state
  modal('Personalize your plan',`<form id="prefs">
  <div class="hint">Build a day for your budget. Grocery quantities cover everyone you cook for. Your targets are per person.</div>
  <h3>How much do you want to spend?</h3>
  <div class="split">${field('budget','Food budget ($)',p.budget/100,.01,10000,.01)}${select('period','Budget period',[['day','Daily'],['week','Weekly ÷ 7']],'day')}</div>
- ${select('basis','Apply daily allowance to',[['portion','Portions eaten'],['cart','Full checkout']],p.basis)}
+ ${select('basis','What should this budget cover?',[['portion','Food eaten today · partial packages'],['cart','Checkout today · whole packages']],p.basis)}
+ <div id="basis-explainer" aria-live="polite"></div>
  <label id="cap-field" ${p.basis==='cart'?'hidden':''}>Checkout limit ($, optional)<input name="checkoutCap" type="number" step=".01" min=".01" max="10000" inputmode="decimal" value="${p.checkoutCap?p.checkoutCap/100:''}"></label>
- <p class="fine">Your daily allowance guides meal selection. The optional checkout limit shows how much cash is left when comparing packages.</p>
- <p class="fine">Portions spread the cost across meals. Checkout counts whole packages you need to buy today. Mark pantry items in the shopping list.</p>
+ <p class="fine">Both include restaurant orders. Only your main budget guides meal selection. The extra checkout limit shows whether your basket fits.</p>
  ${p.skipRecipes?check('includeRecipes','yes','Include meal ingredients in checkout again',true):''}
  <h3>How do you usually eat?</h3>
  <div class="split">${select('style','Cooking preference',[['home','Cook at home'],['mix','One meal out'],['out','Two meals out']],p.style)}
  ${select('count','Eating occasions',[[2,'Lunch + dinner'],[3,'Three meals'],[4,'Three + snack']],p.count)}
- ${select('favorite','Favorite restaurant',[['Any','No preference'],...favorites().map(n=>[n,n])],p.favorite)}
+ ${brands.length?select('favorite','Nearby restaurant · within 15 mi',[['Any','No preference'],...brands.map(n=>[n,n])],p.favorite):'<input type="hidden" name="favorite" value="Any"><p class="fine">Choose a location with supported nearby restaurants to set a favorite.</p>'}
  ${select('diet','Diet',Object.entries(PP.diets),PP.dietOf(p))}</div>
  <p class="fine">Pescatarian includes fish, eggs and dairy. Vegetarian includes eggs and dairy. Vegan uses plant ingredients. Carnivore uses meat, fish, eggs and dairy only. Check the package for other ingredients.</p>
  ${field('people','People eating home meals',p.people||1,1,20)}
  <fieldset><legend>What do you enjoy?</legend><div class="checks">${Object.entries(foodTags).map(([k,n])=>check('likes',k,n,p.likes.includes(k))).join('')}</div></fieldset>
+ <p class="fine">Preferences help rank available recipes and local dishes. Selections depend on nearby menu coverage.</p>
+ <details class="omit" ${p.skips?.length?'open':''}><summary>Foods I don’t like · exclude from suggestions</summary><div class="checks">${Object.entries(foodTags).map(([k,n])=>check('skips',k,n,p.skips?.includes(k))).join('')}</div></details>
  <fieldset><legend>Ingredients to skip</legend><div class="checks">${Object.entries(excludes).map(([k,v])=>check('avoid',k,v,p.avoid.includes(k))).join('')}</div></fieldset>
  <p class="fine">Ingredient preferences only. Packaged extras are separate. Always check labels and cross-contact with the vendor for allergies.</p>
  <h3>What are your daily targets?</h3>
@@ -394,6 +406,8 @@ function prefs(){
  <p role="alert" class="error"></p>${submit('Build my day')}</form>`)
  $('#calc').querySelectorAll('input').forEach(e=>{e.required=false;e.autocomplete='off'})
  $('#prefs').noValidate=true
+ if(p.activity!=null)$('#prefs').elements.level.value=p.activity
+ budgetCaption($('#prefs'))
 }
 function estimate(){
  const f=$('#prefs'),d=new FormData(f),a=+d.get('age'),h=+d.get('height'),w=+d.get('weight'),metric=+d.get('units')
@@ -424,7 +438,7 @@ function meal(j){
  <form id="price" data-index="${i}">${field('cost','Your price for one order ($)',r.cost/100,0,2000,.01)}<button class="btn subtle">Update price</button></form></div>`:
  `<div class="between"><h3>Ingredients</h3>${btn('cart','Edit prices','textbtn')}</div>${g.map(([k,v,x])=>`<details class="ing"><summary>${x[0]} · ${amount(k,v)} · ${PP.noPrice(k,p)?'Unpriced':money(Math.round(price(k,p)*v/PP.packYield(k,p)))}</summary>
  <p class="packdetail"><b>${purchaseName(k)}</b><br>${PP.noPrice(k,p)?'Price missing':money(price(k,p))+' per package'} · ${Math.ceil(v/PP.packYield(k,p))} needed for this recipe</p>
- ${nutrients(x.slice(6,10).map(n=>n*v/p.people))}<p>${x[11]?'Approximate nutrition':'Label-based nutrition'} · ${purchaseSource(k)}</p>
+ ${nutrients(x.slice(6,10).map(n=>n*v/p.people))}<p>${x[11]?'Approximate nutrition':'Label-based nutrition'} · ${purchaseSource(k)}${x[12]?' · '+ext(x[12],'Nutrition label'):''}</p>
   ${!p.avoid.length&&!p.pantry.includes(k)&&t.basket[k]?btn('packs:'+k,'Compare sizes','btn subtle'):''}
   ${Object.keys(m.items).map(orig=>usedIngredient(i,orig)===k&&orig===k&&PP.alternative(i,orig,p)?btn('ingredient:'+i+':'+orig,'Swap for '+goods[PP.alternative(i,orig,p)][0].toLowerCase(),'btn subtle'):'').join('')}</details>`).join('')}
  ${p.avoid.length?'<p class="fine">Ingredient substitutions are off while exclusions are active. Verify labels with the store.</p>':''}
@@ -644,12 +658,15 @@ function gps(){
   setArea(-1,{label:'Current location',xy,gps:true})
  },e=>tell(e.code===1?'Location access is off. Enter your city or ZIP above, or allow location in your browser settings and try again.':'Location unavailable. Try typing a city or ZIP instead.'),{enableHighAccuracy:false,timeout:15000,maximumAge:60000})
 }
-function setArea(i,point=null,silent=false){
+function setArea(i,point=null,silent=false,stage=false){
  version++;extraCount=0
  if(point?.gps&&saved){saved=false;toast('Location is session-only. Your saved plan stays on this device.')}
  clearComparison();spot=point;p.area=i;variants=[];meals.length=coreCount;p.shop=0;PP.extras.length=0;p.prices={};p.fee=0
  filter='All';quotedOnly=false;training.gear={};training.swaps={};training.gym=0;training.done=[];limit=15;needle='';placeLimit=18
- listLocation();syncPurchases();plan=plans(p)[0]||[]
+ listLocation();syncPurchases()
+ if(!favorites().includes(p.favorite))p.favorite='Any'
+ plan=plans(p)[0]||[]
+ if(stage){render();return}
  update(silent?'':'Plan and places updated for '+city())
 }
 const credit=`Locations from ${ext('https://www.alltheplaces.xyz/','All The Places')} and © ${ext('https://www.openstreetmap.org/copyright','OpenStreetMap contributors')} (ODbL). Partial coverage. Check hours and availability.`
@@ -727,7 +744,7 @@ function sources(){
 }
 function privacy(){
  modal('Privacy & reset',`<p>Your plan runs on this device. GitHub Pages receives web requests, including your IP address, when you load this site. The built-in place directory works offline. Barcode photos are decoded in your browser with ZXing. Product searches and Walmart cart imports run on this device. Pasted cart text is never sent to the price service. Confirmed product names, quantities and prices are saved in this browser if saving is on. Search local map sends your location rounded to three decimals and your network address to Overpass only when selected. No nutrition or budget inputs are sent. External links open other providers. A Walmart search link includes the selected product name and package. Pasted receipt text stays in this tab. Only a confirmed amount and its date are used as a price. Map searches share the displayed area or destination with Apple Maps or Google Maps. Packaged-food search downloads a static list of labels on first use. Your queries stay in the browser. The GitHub Pages copy uses a menu and price snapshot. Live price checks are available on the Cloudflare app. The two sites store plans separately.</p>
- <p>${saved?'Saving is on.':'Saving is off.'} Saving remembers your shopping list, chosen products, store prices, budget, targets, filters, standard meals, grocery prices, pantry and selected city or ZIP in this browser. Anyone with this browser profile may see them. Precise GPS, body measurements, custom dishes, additional items and workout progress are excluded.</p>
+ <p>${saved?'Saving is on.':'Saving is off.'} Saving remembers your shopping list, chosen products, store prices, budget, targets, filters, standard meals, grocery prices, pantry and selected city or ZIP in this browser. Anyone with this browser profile may see them. Precise GPS, body measurements, custom dishes, additional items and workout progress are excluded. Plan with Pace interprets your answers locally. Chat messages are discarded when you close the guide. Workout history has its own saving setting under Workouts.</p>
  ${spot?.gps||PP.extras.length||plan.some(([i])=>!!meals[i].custom)?'<p class="notice">GPS sessions, custom meals and extra items stay in this tab. A previously saved plan stays unchanged. Choose a city and built-in dishes to enable saving.</p>':btn('save',saved?'Stop saving and clear saved copy':'Save on this device','btn dark wide')}
  ${btn('reset','Reset plan and delete stored data','btn wide')}`)
 }
@@ -753,6 +770,9 @@ document.addEventListener('click',e=>{
  case 'reload':location.reload();break
  case 'close':dialog.close();break
  case 'expand':localSearch();break
+ case 'coach':PaceCoach.open(x==='training');break
+ case 'log':Journal.log(x);break
+ case 'history':Journal.history();break
  case 'prefs':prefs();break
  case 'estimate':estimate();break
  case 'targets':$('#calc').open=false;$('#prefs [name=cal]').focus();break
@@ -804,7 +824,7 @@ document.addEventListener('click',e=>{
  case 'privacy':privacy();break
  case 'save':if(saved){try{localStorage.removeItem(key)}catch{toast('Use browser settings to remove site data.');break}}saved=!saved;update(saved?'Saving enabled':'Saved copy removed');break
  case 'reset':if(confirm('Clear the plan, personal choices and locally saved copy?')){
-  try{localStorage.removeItem(key)}catch{toast('Use browser settings to remove site data.');break}
+  try{localStorage.removeItem(key);Journal.clear()}catch{toast('Use browser settings to remove site data.');break}
   location.reload()
  }break
  case 'area':areaPicker();break
@@ -847,10 +867,10 @@ document.addEventListener('click',e=>{
   }
   cart();break
  }
- case 'phase':training.phase=1-training.phase;training.done=[];render();$('.session').scrollIntoView({block:'start'});break
+ case 'phase':training.phase=1-training.phase;training.done=[];Journal.persist();render();$('.session').scrollIntoView({block:'start'});break
  case 'lift':workoutAdjust(x);break
  case 'routinePrefs':setupRoutine();break
- case 'again':training.done=[];render();break
+ case 'again':training.done=[];Journal.persist();render();break
  case 'local':quotedOnly=false;filter='Restaurants';needle='';placeLimit=18;go('Nearby');break
  }
 })
@@ -881,6 +901,11 @@ document.addEventListener('input',e=>{
  if(el.closest('#cart'))quote()
  if(el.closest('#prefs')){
   const form=el.form
+  if(['budget','period','basis'].includes(el.name))budgetCaption(form)
+  if(el.name==='likes'||el.name==='skips'){
+   const other=form.querySelector('input[name='+(el.name==='likes'?'skips':'likes')+'][value="'+el.value+'"]')
+   if(el.checked&&other)other.checked=false
+  }
   if(el.name==='basis'){$('#cap-field').hidden=el.value==='cart';form.elements.checkoutCap.disabled=el.value==='cart'}
   if(['cal','protein'].includes(el.name)){
    delete form.dataset.estimate;$('#result').textContent='Your manual targets will be used.'
@@ -896,6 +921,7 @@ document.addEventListener('change',e=>{
  if(el.name==='section'||el.name==='dishSource')redrawMenu()
  if(el.name==='directoryCategory'||el.name==='directorySource')searchMenus()
  if(el.name==='reference')chooseReference(el.value)
+ if(el.name==='sex'&&el.value&&el.form?.elements.figure)el.form.elements.figure.value=el.value==='F'?'Female':'Male'
  if(el.name==='units'){
   const metric=el.value==='1'
   for(const n of ['height','weight']){
@@ -918,27 +944,31 @@ document.addEventListener('change',e=>{
  if(el.dataset.retailer){picks[el.dataset.retailer]=+el.value;redrawPrices(null,'[data-retailer='+el.dataset.retailer+']')}
  if(el.id==='priced'){quotedOnly=el.checked;placeLimit=18;$('#near-results').innerHTML=placeCards()}
  if(el.id==='radius'){limit=+el.value;placeLimit=18;$('#near-results').innerHTML=placeCards()}
- if(el.closest('#routinePrefs')&&el.name==='split')updatePhaseOptions(el.form)
+ if(el.name==='levelTrain'&&el.form.elements.effort)el.form.elements.effort.value=el.value==='Beginner'?'easy':'hard'
+ if(el.closest('#routinePrefs,#prefs')&&el.name==='split')updatePhaseOptions(el.form)
  if(el.closest('#lift')&&el.name==='option'){
   const [name,pose,,cue]=eligible(el.form.dataset.key)[+el.value]
-  $('#dialog .demo').outerHTML=exerciseArt(pose,name)
+  $('#dialog .demo').outerHTML=exerciseArt(pose,name,true)
   $('#liftcue').textContent=cue
  }
  if(el.closest('#train')){
-  if(el.name!=='mins')training.swaps={}
+  if(!['mins','figure','unit'].includes(el.name))training.swaps={}
+  if(el.name==='level'){training.sets={};training.effort=el.value==='Beginner'?'easy':'hard'}
+  if(el.name==='figure'||el.name==='unit'){training[el.name]=el.value;Journal.persist();render();$('#train [name='+el.name+']')?.focus();return}
   if(el.name==='split')training.phase=0
   training[el.name]=['gym','mins','phase'].includes(el.name)?+el.value:el.value
-  training.done=[];render();$('#train [name='+el.name+']')?.focus({preventScroll:true})
+  training.done=[];Journal.persist();render();$('#train [name='+el.name+']')?.focus({preventScroll:true})
  }
  if(el.dataset.exercise!==undefined){
   const i=+el.dataset.exercise;training.done=el.checked?[...training.done,i]:training.done.filter(x=>x!==i)
-  render();$('[data-exercise="'+i+'"]').focus({preventScroll:true})
+  Journal.persist();render();$('[data-exercise="'+i+'"]').focus({preventScroll:true})
   if(training.done.length===routine().length)toast('Workout complete')
  }
 })
 document.addEventListener('submit',e=>{
  e.preventDefault()
  const f=e.target,d=new FormData(f),v=k=>d.get(k),i=+f.dataset.index
+ if(f.id==='coach-send'||f.id==='worklog')return
  if(f.id==='shelf-size'){applySize(f.dataset.key,null);return}
  if(f.id==='importWM'){parseWalmart(f);return}
  if(f.id==='confirmWM'){commitWalmart(f);return}
@@ -955,21 +985,26 @@ document.addEventListener('submit',e=>{
  }
  if(f.id==='order'){placeOrder(i,d);return}
  if(f.id==='routinePrefs'){
-  Object.assign(training,{place:v('place'),split:v('split'),phase:+v('phase'),mins:+v('mins'),kind:v('kind'),effort:v('effort'),homeGear:d.getAll('home').map(Number),swaps:{},done:[]})
+  applyRoutine(d)
   go('Workouts');return
  }
  if(f.id==='lift'){
   training.sets[f.dataset.key]=+v('sets');training.swaps[f.dataset.key]=+v('option')
-  training.done=training.done.filter(i=>routine()[i]?.k!==f.dataset.key);update('Routine updated');return
+  training.done=training.done.filter(i=>routine()[i]?.k!==f.dataset.key);Journal.persist();update('Routine updated');return
  }
  if(f.id==='prefs'){
+  if(f.querySelector('.coach-edit')&&[...f.querySelectorAll('.coach-edit input')].some(i=>!i.validity.valid))f.querySelector('.coach-edit').open=true
+  if(f.elements.safety&&!v('safety')){f.querySelector('.error').textContent='Review the ingredient exclusions and check the confirmation.';f.elements.safety.focus();return}
   if(f.dataset.estimate==='changed'){
    estimate()
    if(f.dataset.estimate!=='applied'){f.querySelector('.error').textContent='Complete the estimator or edit your daily targets to use manual values.';$('#calc').open=true;return}
    for(const key of ['cal','protein'])d.set(key,f.elements[key].value)
   }
   for(const k of ['budget','cal','protein','people'])if(!f.elements[k].reportValidity())return
-  const next={...p,custom:true,goal:v('goal'),likes:d.getAll('likes'),people:+v('people'),budget:Math.round(v('budget')*100),cal:+v('cal'),protein:+v('protein'),style:v('style'),favorite:v('favorite'),basis:v('basis'),count:+v('count'),diet:v('diet'),veg:v('diet')==='vegetarian',avoid:d.getAll('avoid')}
+  if(!Math.floor(Math.round(+v('budget')*100)/(v('period')==='week'?7:1))){f.querySelector('.error').textContent='Enter at least one cent per day.';return}
+  if(v('basis')==='portion'&&!f.elements.checkoutCap.reportValidity())return
+  if(f.dataset.coach)PaceCoach.reviewLocation()
+  const next={...p,custom:true,goal:v('goal'),skips:d.getAll('skips'),activity:v('level')!==''?+v('level'):null,likes:d.getAll('likes'),people:+v('people'),budget:Math.round(v('budget')*100),cal:+v('cal'),protein:+v('protein'),style:v('style'),favorite:favorites().includes(v('favorite'))?v('favorite'):'Any',basis:v('basis'),count:+v('count'),diet:v('diet'),veg:v('diet')==='vegetarian',avoid:d.getAll('avoid')}
   if(v('basis')==='portion'&&!f.elements.checkoutCap.reportValidity())return
   if(v('checkoutCap')&&v('basis')==='portion')next.checkoutCap=Math.round(100*v('checkoutCap'))
   else delete next.checkoutCap
@@ -978,7 +1013,9 @@ document.addEventListener('submit',e=>{
   if(v('period')==='week')next.budget=Math.floor(next.budget/7)
   if(!next.budget){f.querySelector('.error').textContent='Enter at least one cent per day.';return}
   const a=plans(next)[0]
-  if(!a){f.querySelector('.error').textContent='No meal matches every slot. Try two meals or adjust your food preferences.';return}
+  if(!a){if(f.querySelector('.coach-edit'))f.querySelector('.coach-edit').open=true;f.querySelector('.error').textContent='No meal matches every slot. Try two meals or adjust your food preferences.';return}
+  if(f.dataset.coach&&v('place'))applyRoutine(d)
+  else if(v('sex')&&f.dataset.estimate==='applied'){training.figure=v('sex')==='F'?'Female':'Male';Journal.persist()}
   p=next;plan=a;rebuild();if(view!=='Meals')go('Meals');return
  }
  if(f.id==='loc'){if(matches.length===1)setArea(-1,matches[0]);return}
@@ -1004,10 +1041,10 @@ document.addEventListener('submit',e=>{
 function resume(){
  try{
   const file=JSON.parse(localStorage.getItem(key))
-  if(![2,3,4].includes(file?.version))return
+  if(![2,3,4,5].includes(file?.version))return
   const pref=file.p
   if(![-1,0,1,2].includes(pref.area)||!['home','mix','out'].includes(pref.style)||!['portion','cart'].includes(pref.basis)||
-    ![pref.cal,pref.budget,pref.protein,pref.count,pref.fee].every(Number.isFinite)||!['Any',...favorites()].includes(pref.favorite)||
+    ![pref.cal,pref.budget,pref.protein,pref.count,pref.fee].every(Number.isFinite)||typeof pref.favorite!=='string'||
     ![2,3,4].includes(pref.count)||!Array.isArray(pref.avoid)||!Array.isArray(pref.pantry)||!Object.values(pref.prices).every(Number.isFinite))return
   if(pref.area===-1&&file.spot&&(!ready||!national.places.some(r=>r[2]/1e4===file.spot.xy[0]&&r[3]/1e4===file.spot.xy[1])&&!Object.values(national.zips).some(r=>r[0]/1e4===file.spot.xy[0]&&r[1]/1e4===file.spot.xy[1])))return
   p={...defaults(),...pref,area:-1,diet:PP.dietOf(pref)}
@@ -1015,15 +1052,19 @@ function resume(){
   if(!Number.isInteger(p.people)||p.people<1||p.people>20||!Array.isArray(p.likes)||!p.likes.every(t=>Object.hasOwn(foodTags,t)))throw Error()
   spot=pref.area===-1&&file.spot?{label:clean(file.spot.label),xy:file.spot.xy}:null
   if(p.moreGroceries&&!Object.entries(p.moreGroceries).every(([k,v])=>Object.hasOwn(standardGoods,k)&&Number.isInteger(v)&&v>0&&v<=120))throw Error()
+  if(!Array.isArray(p.skips)||!p.skips.every(k=>Object.hasOwn(foodTags,k)))throw Error()
   listLocation()
+  if(!favorites().includes(p.favorite))p.favorite='Any'
   if(p.groceryStore&&!selectedMarket())throw Error()
   restoreBuys();restoreMarket();checkedChoices()
-  plan=file.plan.length===p.count&&file.plan.every(([i,q],j)=>(file.version===4||i<(file.version===3?coreCount:20))&&choices(slots(p)[j],p).includes(i)&&PP.sizes.includes(q)&&(!meals[i].brand||q===1))?file.plan:plans(p)[0]
+  plan=file.plan.length===p.count&&file.plan.every(([i,q],j)=>(file.version===5||i<(file.version>=3?PP.previousMealCount:20))&&choices(slots(p)[j],p).includes(i)&&PP.sizes.includes(q)&&(!meals[i].brand||q===1))?file.plan:plans(p)[0]
   if(!plan)throw Error()
   saved=true
  }catch{p=defaults();spot=null;saved=false;listLocation();syncPurchases();plan=plans(p)[0]||[]}
 }
 function openLocationLink(){
+ if(location.hash==='#coach')PaceCoach.open()
+ if(location.hash==='#workout-chat')PaceCoach.open(true)
  if(location.hash==='#menus')openMenus()
  if(location.hash.startsWith('#menus-')){
   const idx=menuDirectory.findIndex(r=>r.key===normalize(location.hash.slice(7)))
@@ -1074,9 +1115,10 @@ async function start(){
   $('#location').disabled=true
   toast('Unable to open place data. Try a current version of Chrome, Edge, Safari or Firefox.')
  }
- listLocation();syncPurchases();plan=plans(p)[0]||[];resume();render()
+ listLocation();syncPurchases();plan=plans(p)[0]||[];resume();Journal.resume();render()
  window.addEventListener('hashchange',openLocationLink)
  openLocationLink()
+ if(!location.hash&&!saved&&!Journal.active())PaceCoach.open()
 }
 start().catch(()=>{
  main.innerHTML='<section class="panel"><h1>Some planner files didn’t load</h1><p>Check your connection, then reload Plate &amp; Pace. Your saved plan stays on this device.</p><button class="btn dark" data-do="reload">Reload app</button></section>'

@@ -1,5 +1,5 @@
 // Each slot is a distinct movement pattern. Swaps stay within the pattern.
-PP.machines.push('Adjustable bench','Leg extension','Leg curl','Cable station','Chest-supported T-bar row','Hip abduction','Hip adduction','Calf raise machine','Pull-up bar')
+PP.machines.push('Adjustable bench','Leg extension','Leg curl','Cable station','Chest-supported T-bar row','Hip abduction','Hip adduction','Calf raise machine','Pull-up bar','Resistance bands')
 const splits={full:'FBEOD · Full body every other day',upper:'Upper / lower',push:'Push / pull'}
 const phases={full:['Full body A','Full body B'],upper:['Upper body','Lower body'],push:['Push + quads','Pull + hamstrings']}
 const patterns={
@@ -63,21 +63,57 @@ const sessions={
  upper:[['chest','row','incline','vertical','biceps','triceps','overhead','shoulder','core'],['hinge','quad','curlleg','knee','calf','hips','core']],
  push:[['quad','chest','knee','incline','shoulder','triceps','overhead','calf'],['hinge','row','curlleg','vertical','biceps','hips','core']]
 }
+// Keep existing variation indices stable. Equipment changes generate a new set of choices.
+const levels=['Beginner','Intermediate','Advanced']
+const guides=['Male','Female']
+for(const [key,...variation] of [
+ ['quad','Chair squat','squat',[],'Use a steady chair against a wall. Tap the seat gently and stand without rocking.'],
+ ['quad','Dumbbell squat','squat',[4],'Let the weights hang beside your legs. Lower only as far as you can keep your heels down.'],
+ ['knee','Reverse lunge','split',[],'Step back and lower gently. Keep the front foot planted. Alternate legs.'],
+ ['knee','Dumbbell split squat','split',[4],'Start in a stable split stance with the weights at your sides. Lower straight down and return. Switch sides.'],
+ ['hinge','Band hip hinge','hinge',[20],'Stand securely on an intact band. Hold both ends close to the thighs and push the hips back.'],
+ ['hinge','Staggered dumbbell hinge','hinge',[4],'Use the back toes for balance. Keep the weights close and the spine still. Switch sides.'],
+ ['curlleg','Heel slide','bridge',[],'Lie on your back. Keeping the hips still, slowly slide one heel away and draw it back. Switch sides.'],
+ ['calf','Dumbbell calf raise','calf',[4],'Hold one light weight at your side and use a stable support. Rise slowly and lower both heels.'],
+ ['hips','Banded side leg raise','side',[20],'Loop a light band just above the knees. Keep the hips stacked. Lift the top leg, pause and lower.'],
+ ['chest','Knee push-up','kneepush',[],'Make a straight line from knees to shoulders. Keep elbows slightly tucked and lower with control.'],
+ ['chest','Close-grip floor press','floor',[4],'Keep palms facing each other and elbows close. Pause at the floor without bouncing.'],
+ ['row','Seated band row','seatedrow',[20],'Use a secure, rated anchor at chest height. Sit tall and pull your elbows toward your ribs.'],
+ ['row','Bent-over dumbbell row','dbrow',[4],'Keep hips back, knees soft and torso still. Draw the weights up toward your sides.'],
+ ['vertical','Band pulldown','lat',[20],'Use a rated high anchor and check the band first. Kneel upright and pull elbows towards your ribs.'],
+ ['biceps','Hammer curl','curl',[4],'Face palms inward and keep elbows at your sides. Lower slowly.'],
+ ['biceps','Standing band curl','curl',[20],'Stand on the middle of an intact band. Keep upper arms still as you curl.'],
+ ['triceps','Close-grip wall push-up','wall',[],'Place hands just inside shoulder width. Keep elbows close and body straight.'],
+ ['triceps','Band pressdown','down',[20],'Use a secure rated overhead anchor. Keep elbows by your sides. Extend gently.'],
+ ['shoulder','Band lateral raise','raise',[20],'Stand on the band. Raise one arm to a comfortable height. Repeat on the other side.'],
+ ['core','Alternating heel tap','bug',[],'Keep knees bent and lower one heel toward the floor, then return. Keep breathing and alternate legs.'],
+ ['core','Bird dog','bird',[],'On all fours, reach one arm and the opposite leg out. Keep hips level. Return and switch sides.']
+])patterns[key][2].push(variation)
 function eligible(k){
- const gear=training.kind==='Calisthenics'?[]:training.place==='Gym'?gearFor(training.gym):training.homeGear
- return patterns[k][2].filter(x=>x[2].every(n=>gear.includes(n)))
+ const t=training,gear=t.kind==='Calisthenics'?[]:t.place==='Gym'?gearFor(t.gym):t.homeGear
+ const options=patterns[k][2].filter(x=>x[2].every(n=>gear.includes(n)))
+ const preferred=t.level==='Beginner'?['Wall push-up','Chair squat','Heel slide','Alternating heel tap','Supported split squat']:t.level==='Advanced'?['Reverse lunge','Staggered dumbbell hinge','Push-up','Bird dog']:[]
+ return options.sort((a,b)=>Number(preferred.includes(b[0])&&(b[2].length||!options.some(o=>o[2].length)))-Number(preferred.includes(a[0])&&(a[2].length||!options.some(o=>o[2].length))))
 }
+const durationChoices=t=>[...new Set([20,30,40,50,60,75,90,t.mins,0])].sort((a,b)=>(a||999)-(b||999)).map(m=>[m,m?m+' minutes':'No time limit'])
+const trainingTime=t=>t.mins?'Up to '+t.mins+' min':'No time limit'
+function repRange(m,t=training){
+ const resistance=m.eq.length&&t.kind!=='Calisthenics'
+ if(t.place==='Home'||!resistance||m.k==='core')return t.level==='Beginner'?[8,12]:resistance?[10,15]:t.level==='Advanced'?[15,25]:[12,20]
+ return t.level==='Beginner'?[10,15]:t.level==='Intermediate'?[8,12]:[6,8]
+}
+function dose(m){return m.sets+' × '+repRange(m).join('–')+' reps'}
 function routineName(){
  const t=training
  return t.kind==='Aerobic'?'Cardio intervals':phases[t.split][t.phase]+(t.kind==='Mixed'?' + cardio':'')
 }
 function routine(){
  const t=training,indices=t.place==='Gym'?gearFor(t.gym):[],cardio=indices.find(i=>i<4)
- const aerobic={name:machines[cardio]||'Brisk marching',pose:['march','cycle','march','seatedrow'][cardio]||'march',note:'Alternate an easy minute with a slightly brisker minute. Keep a conversational pace.',time:t.kind==='Aerobic'?t.mins-8:6}
+ const aerobic={name:machines[cardio]||'Brisk marching',pose:['march','cycle','march','seatedrow'][cardio]||'march',note:'Alternate an easy minute with a slightly brisker minute. Keep a conversational pace.',time:t.kind==='Aerobic'?(t.mins||38)-8:6}
  const warm={name:'Warm up',pose:'walk',note:'Start easy. Practice the first movement with little or no load.',time:5}
  const cool={name:'Cool down',pose:'walk',note:'Walk easily and let your breathing settle.',time:3}
  if(t.kind==='Aerobic')return [warm,aerobic,cool]
- const cap=Math.floor((t.mins-8-(t.kind==='Mixed'?6:0))/4)
+ const cap=t.mins?Math.max(1,Math.floor((t.mins-8-(t.kind==='Mixed'?6:0))/4)):Infinity
  const list=[],seen=new Set(),groups={}
  for(const k of sessions[t.split][t.phase]){
   if(list.length>=cap)break
@@ -85,23 +121,36 @@ function routine(){
   if(!options.length||groups[group]>=2)continue
   const [name,pose,eq,note,isolated]=options[t.swaps[k]??0]||options[0]
   if(seen.has(name))continue
-  const sets=t.sets[k]??(['calf','hips','biceps','overhead','core'].includes(k)?1:2)
+  const sets=t.sets[k]??(t.level==='Beginner'||(t.level!=='Advanced'&&['calf','hips','biceps','overhead','core'].includes(k))?1:2)
   list.push({k,group,pattern,name,pose,eq,note,sets,isolated,available:options.length})
   seen.add(name);groups[group]=(groups[group]||0)+1
  }
  // If a vertical pulling station is unavailable, the other back movement stays horizontal.
  return [warm,...list,...(t.kind==='Mixed'?[aerobic]:[]),cool]
 }
-function workoutControls(){
- const t=training
+function workoutControls(t=training){
  return '<div class="split">'+select('split','Routine split',Object.entries(splits),t.split)+select('phase','Session',phases[t.split].map((s,i)=>[i,s]),t.phase)+'</div><p class="fine">'+(t.split==='full'?'FBEOD · Alternate A and B, leaving a rest day between sessions.':t.split==='upper'?'Alternate upper and lower days, with recovery days as needed.':'Push pairs with quads. Pull pairs with hamstrings. Allow time for recovery.')+'</p>'
 }
-function setupRoutine(){
- const t=training
- modal('Personalize your routine','<form id="routinePrefs">'+select('place','Where',[['Home','At home'],['Gym','At my gym']],t.place)+workoutControls()+
- '<div class="split">'+select('kind','Training style',['Strength','Calisthenics','Aerobic','Mixed'].map(v=>[v,v]),t.kind)+select('mins','Time available',[20,30,40,50,60].map(m=>[m,m+' minutes']),t.mins)+'</div>'+
- select('effort','Last set effort',[['easy','Leave 2–3 good reps'],['hard','Leave 1–2 good reps'],['limit','Experienced · technical failure on isolation machines']],t.effort)+
- '<h3>Home equipment</h3><div class="checks">'+[4,11,19].map(i=>check('home',i,machines[i],t.homeGear.includes(i))).join('')+'</div><p class="fine">Gym sessions use your club checklist. Calisthenics uses bodyweight only. Longer sessions fit more movements and rest.</p>'+submit('Build routine')+'</form>')
+function trainingFields(t,brief=false){
+ const selectOne=(key,title,list)=>select(key,title,list.map(v=>[v,v]),t[key])
+ return '<div class="split">'+select('place','Where',[['Home','At home'],['Gym','At my gym']],t.place)+select('levelTrain','Experience',levels.map(v=>[v,v]),t.level)+'</div>'+
+ workoutControls(t)+'<div class="split">'+selectOne('kind','Training style',['Strength','Calisthenics','Aerobic','Mixed'])+select('mins','Time available',durationChoices(t),t.mins)+selectOne('figure','Exercise guide',guides)+selectOne('unit','Weight unit',['lb','kg'])+'</div>'+
+ select('effort','Last set effort',[['easy','Leave 2–3 good reps'],['hard','Leave 1–2 good reps'],['limit','Advanced · optional technical failure on isolation machines']],t.effort)+
+ '<h3>Home equipment</h3><div class="checks">'+[4,11,19,20].map(i=>check('home',i,machines[i],t.homeGear.includes(i))).join('')+'</div><p class="fine">Confirm your club’s machines under Workouts. Calisthenics uses bodyweight. No time limit keeps the full routine and lets you rest at your own pace. Cardio defaults to 30 minutes of intervals.</p>'
+}
+function readRoutine(d){
+ const val=k=>d.get(k),level=val('levelTrain')
+ return {place:val('place'),kind:val('kind'),split:val('split'),phase:+val('phase'),level,figure:val('figure'),unit:val('unit'),mins:+val('mins'),homeGear:d.getAll('home').map(Number),effort:val('effort')==='limit'&&level!=='Advanced'?'easy':val('effort')}
+}
+function applyRoutine(d){
+ const next=readRoutine(d)
+ const changed=['place','kind','split','phase','level','mins','homeGear'].some(k=>String(training[k])!==String(next[k]))
+ if(changed){training.done=[];training.swaps={};training.sets={}}
+ Object.assign(training,next)
+ Journal.persist()
+}
+function setupRoutine(t=training){
+ modal('Personalize your routine','<form id="routinePrefs">'+trainingFields(t)+submit('Build routine')+'</form>')
 }
 function updatePhaseOptions(f){
  f.elements.phase.innerHTML=options(phases[f.elements.split.value].map((s,i)=>[i,s]),0)
@@ -109,10 +158,13 @@ function updatePhaseOptions(f){
 function workoutAdjust(k){
  const v=routine().find(o=>o.k===k)
  if(!v)return
- modal(v.group+' · exercise',exerciseArt(v.pose,v.name)+'<form id="lift" data-key="'+k+'">'+select('option','Available variations',eligible(k).map(([name],i)=>[i,name]),training.swaps[k]??0)+'<p class="fine" id="liftcue">'+v.note+'</p>'+select('sets','Working sets',[[1,'1 set'],[2,'2 sets']],v.sets)+'<p class="fine">'+v.pattern+'. These variations use the equipment you selected. Warm-up sets are separate.</p>'+submit('Apply to session')+'</form>')
+ modal(v.group+' · exercise',exerciseArt(v.pose,v.name,true)+motionButtons()+'<form id="lift" data-key="'+k+'">'+select('option','Available variations',eligible(k).map(([name],i)=>[i,name]),training.swaps[k]??0)+'<p class="fine" id="liftcue">'+v.note+'</p>'+select('sets','Working sets',[[1,'1 set'],[2,'2 sets']],v.sets)+'<p class="fine">'+v.pattern+'. These variations use the equipment you selected. Warm-up sets are separate.</p>'+submit('Apply to session')+'</form>')
 }
 // Original instructional schematics. Each pose specifies joints, support surfaces and a movement arrow.
 const poses={
+ kneepush:[82,47,69,54,48,72,30,94,9,95,28,91,12,92,68,73,69,94,'M88 80V57'],
+ dbrow:[70,34,56,39,30,60,42,76,37,95,52,76,48,96,39,37,50,55,'M74 76V47'],
+ bird:[82,52,68,58,39,58,37,79,17,81,23,55,6,53,68,75,68,95,'M85 78V61'],
  stand:[46,18,46,30,45,59,44,76,42,96,64,76,68,96,48,46,50,61],
  squat:[49,26,46,39,33,63,61,66,54,94,72,66,65,94,63,41,82,40,'M22 32V56'],
  split:[53,21,49,34,45,60,71,64,73,94,27,86,10,94,57,49,57,63,'M21 39V66'],
@@ -147,31 +199,18 @@ const poses={
  walk:[51,17,49,29,49,57,36,76,19,93,64,73,76,94,60,45,71,56],
  cycle:[57,25,46,36,31,60,57,62,55,87,50,73,43,91,57,49,74,42,'M76 58Q91 76 77 86','M19 66H39M30 66V95M72 42L81 95H15']
 }
-function exerciseArt(pose,title){
- const [hx,hy,sx,sy,bx,by,kx,ky,fx,fy,k2x,k2y,f2x,f2y,ex,ey,wx,wy,arr,support]=poses[pose]||poses.stand
- const lines=(d,w,c)=>'<path fill="none" stroke="'+c+'" stroke-linecap="round" stroke-linejoin="round" stroke-width="'+w+'" d="'+d+'"/>'
- const path=(...v)=>'M'+v.join(' ')
- const c='#17533e',l='#739487'
- const tail=arr?arr.split('M').slice(1).map(seg=>{
-  const n=seg.match(/\d+/g).map(Number),op=seg.match(/[A-Z]/g).pop()
-  const [x,y]=op==='V'?[n[0],n.at(-1)]:op==='H'?[n.at(-1),n[1]]:n.slice(-2)
-  const [ox,oy]=op==='V'||op==='H'?n.slice(0,2):n.slice(-4,-2)
-  return '<path d="M-7 -4L1 0L-7 4Z" fill="#bd5515" transform="translate('+x+' '+y+') rotate('+Math.atan2(y-oy,x-ox)*180/Math.PI+')"/>'
- }).join(''):''
- return '<svg class="demo" viewBox="0 0 104 106" role="img" aria-label="'+title+' movement diagram"><rect width="104" height="106" rx="18" fill="#edf4e9"/>'+lines('M8 100H96',2,'#bbd4be')+(support?lines(support,5,'#90a6a8'):'')+lines(path(bx,by,k2x,k2y,f2x,f2y,f2x+5,f2y),7,l)+lines(path(bx,by,kx,ky,fx,fy,fx+6,fy),8,c)+lines(path(hx,hy,sx,sy,bx,by),9,c)+lines(path(sx,sy,sx*.32+bx*.68,sy*.32+by*.68),13,c)+lines(path(sx,sy,ex,ey,wx,wy),6,'#47875b')+'<circle fill="'+c+'" cx="'+hx+'" cy="'+hy+'" r="8"/><circle fill="#b3d66e" cx="'+wx+'" cy="'+wy+'" r="4"/>'+(arr?lines(arr,2.6,'#bd5515')+tail:'')+'</svg>'
-}
 function workouts(){
- const t=training,items=routine(),finished=t.done.length===items.length,tot={},lifts=items.filter(m=>m.k)
+ const t=training,items=routine(),finished=items.every((_,i)=>t.done.includes(i)),tot={},lifts=items.filter(m=>m.k)
  for(const m of lifts)tot[m.group]=(tot[m.group]||0)+m.sets
  const selects=(name,label,vals)=>select(name,label,vals.map(v=>[v,v]),t[name])
  const summaryText=t.effort==='easy'?'Leave 2–3 good reps in reserve.':t.effort==='hard'?'Finish with 1–2 clean reps left.':'Experienced lifters can stop at technical failure on the last set of a marked isolation machine. Keep 1–2 reps in reserve elsewhere.'
- return heading('Your workout','Choose a split, then adapt it to your equipment.',btn('routinePrefs',ic('tune')+'Customize','btn dark'))+
- '<div class="layout workout"><section><div class="session"><span class="eyebrow">'+placeName()+' · up to '+t.mins+' min</span><h2>'+routineName()+'</h2><span>'+(finished?'Session complete':t.done.length+' of '+items.length+' blocks done')+'</span><div class="track"><i style="width:'+t.done.length*100/items.length+'%"></i></div></div>'+
+ return heading('Your workout','Choose a split, then adapt it to your equipment.',btn('coach:training',ic('spark')+'Workout chat','btn coach-cta')+btn('routinePrefs',ic('tune')+'Customize','btn dark'))+
+ Journal.bar()+'<div class="layout workout"><section><div class="session"><span class="eyebrow">'+placeName()+' · '+t.level+' · '+trainingTime(t)+'</span><h2>'+routineName()+'</h2><span>'+(finished?'Session complete':t.done.length+' of '+items.length+' blocks done')+'</span><div class="track"><i style="width:'+t.done.length*100/items.length+'%"></i></div></div>'+
  (lifts.length?'<div class="lifting"><div class="between"><h3>Working sets</h3>'+btn('phase','Next session '+ic('next',15),'textbtn')+'</div><div class="chips">'+Object.entries(tot).map(([k,n])=>'<span>'+k+' · '+n+'</span>').join('')+'</div><p class="fine">Direct sets by primary muscle. Compound lifts also work other muscles. '+summaryText+' Rest long enough to repeat with good form. Reps are per side when applicable.</p></div>':'')+
- items.map((m,i)=>'<article class="exercise liftrow">'+(m.k?'<button type="button" data-do="lift:'+m.k+'" aria-label="See '+m.name+' diagram">'+exerciseArt(m.pose,m.name)+'</button>':exerciseArt(m.pose,m.name))+'<div><label><input type="checkbox" data-exercise="'+i+'" '+(t.done.includes(i)?'checked':'')+'><b>'+m.name+'</b></label><span class="dose">'+(m.k?m.sets+' × 6–8 reps · '+m.group:m.time+' minutes')+'</span><small>'+(m.k?m.pattern+' · ':'')+m.note+(m.isolated&&t.effort==='limit'?' Last set only · stop when form would break.':'')+'</small>'+(m.k?btn('lift:'+m.k,m.available>1?'Change exercise or sets':'Adjust sets','textbtn'):'')+'</div></article>').join('')+
+ items.map((m,i)=>'<article class="exercise liftrow">'+(m.k?'<button type="button" data-do="lift:'+m.k+'" aria-label="See '+m.name+' diagram">'+exerciseArt(m.pose,m.name)+'</button>':exerciseArt(m.pose,m.name))+'<div><label><input type="checkbox" data-exercise="'+i+'" '+(t.done.includes(i)?'checked':'')+'><b>'+m.name+'</b></label><span class="dose">'+(m.k?dose(m)+' · '+m.group:m.time+' minutes')+'</span><small>'+(m.k?m.pattern+' · ':'')+m.note+(m.isolated&&t.effort==='limit'?' Last set only · stop when form would break.':'')+'</small>'+(m.k?Journal.row(m):'')+'</div></article>').join('')+
  btn('again',ic('refresh',16)+'Reset progress','textbtn')+'</section><aside><section class="panel"><div class="between"><h2>Routine settings</h2>'+btn('gyms','Find a gym','textbtn')+'</div><div id="train">'+
  select('split','Split',Object.entries(splits),t.split)+select('phase','Session',phases[t.split].map((x,i)=>[i,x]),t.phase)+
- selects('place','Where',['Home','Gym'])+selects('kind','Workout style',['Strength','Calisthenics','Aerobic','Mixed'])+select('mins','Time available',[20,30,40,50,60].map(v=>[v,v+' minutes']),t.mins)+
+ selects('level','Experience',levels)+selects('figure','Guide figure',guides)+selects('place','Where',['Home','Gym'])+selects('kind','Workout style',['Strength','Calisthenics','Aerobic','Mixed'])+select('mins','Time available',durationChoices(t),t.mins)+
  (t.place==='Gym'?select('gym','Gym',gyms.map((r,i)=>[i,r[0]+' · '+r[2]]).slice(0,Math.max(25,t.gym+1)),t.gym)+'<p class="fine">'+gearSummary(t.gym)+'</p>'+btn('gear:'+t.gym,ic('tune')+'Check equipment','btn subtle wide'):btn('routinePrefs','Equipment & effort','btn subtle wide'))+
  '</div></section><section class="panel"><h3>Training notes</h3><p class="fine">FBEOD means full body every other day. Alternate A and B. Shorter sessions prioritize the first patterns. Exercises without suitable equipment are skipped. Choose a load you control. Technical failure means another clean rep is no longer possible. It is optional. Stop for pain or dizziness. Ask a trainer for setup help.</p><div class="links">'+ext('https://acsm.org/resistance-training-guidelines-update-2026/','ACSM guidance')+ext(refs.nhs,'Exercise guide')+'</div></section></aside></div>'
 }
