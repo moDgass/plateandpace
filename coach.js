@@ -46,7 +46,9 @@ const PaceCoach=(()=>{
   if(!ready)return []
   const zip=s.match(/\b(\d{5})(?:-\d{4})?\b(?!\s*(?:kcal|calories|dollars))/)?.[1]
   if(zip&&national.zips[zip])return [{label:'ZIP '+zip,xy:national.zips[zip].map(n=>n/1e4)}]
-  let text=(s.replace(/\b(?:we|i)(?:'m| am|'re| are)? (?:live|living|based|located)?\s*(?:in|near|from|at)\s+|\b(?:living in|based in|i live in|located in|my city is|zip code|in|near|from)\s+/i,'~').split('~')[1]||s).trim()
+  // A leading place can end in IN. Do not strip the state as an "in" preposition.
+  const lead=s.match(/\b(?:(?:i|we)(?:'m| am|'re| are)?\s+(?:(?:live|living|located|based)\s+)?(?:in|near|from|at)|(?:based|located|living|live|currently) in|my city is|my location is|city|location|near|from|^in)\s*[:,]?\s+([a-z].*)$/i)
+  const text=(lead?.[1]||s).trim()
   const query=normalize(text)
   if(query.length<2)return []
   let best=0,hits=[]
@@ -55,7 +57,8 @@ const PaceCoach=(()=>{
    if(!query.startsWith(cityKey))continue
    const tail=query.slice(cityKey.length)
    const full=stateNames.find(v=>v[1]===r[1].toLowerCase()&&tail.startsWith(v[0]))
-   const state=tail.startsWith(r[1].toLowerCase())
+   const state=tail.startsWith(r[1].toLowerCase())&&text.split(/[^a-z]+/).includes(r[1].toLowerCase())
+   if(!ask&&!lead&&!full&&!state)continue
    if(tail&&!state&&!full&&!/^(and|with|i|my|budget|for|we|have|want|on)/.test(tail))continue
    const size=cityKey.length+(full?full[0].length:state?2:0)
    if(size>best){best=size;hits=[]}
@@ -78,13 +81,13 @@ const PaceCoach=(()=>{
   if(ac>=0)set('activity',ac,active[ac])
   if(!d.only){
    if(/skip location|no location/.test(s)){d.point=null;mark('area','No location')}
-   else if(ready&&(step==='area'||/\b(?:in|near|from|zip|live|location|based)\b|,\s*[a-z]{2}\b|\b\d{5}\b/.test(s)||/^[a-z .,-]+$/i.test(s)||/^[a-z .]+,? [a-z]{2}[,. ·]/.test(s))){
+   else if(ready&&(step==='area'||/\b(?:in|near|from|zip|live|location|based)\b|\b\d{5}\b|^[a-z][a-z .'-]*,?\s+[a-z]{2,}\b/.test(s))){
     const hits=findLocation(s,step==='area')
     if(hits.length===1){d.point=hits[0];d.found=[];mark('area',d.point.label)}
     else if(hits.length){d.found=hits;mark('choose')}
     else if(step==='area'||/\b(live in|based in|zip code)\b/.test(s))notes.push('City not matched. Try a five-digit US ZIP.')
    }
-   const price=s.match(/\$\s*([\d.]+)|(?:budget(?: is| of)?|spend|under|up to|afford)\s*\$?(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:dollars?|bucks?|\s*\/\s*(?:day|week)|(?:a |per )(?:day|week)|daily|weekly)\b/)||(step==='budget'&&s.match(/^(\d+(?:\.\d+)?)$/))
+   const price=s.match(/\$\s*(\d+(?:\.\d+)?)|(?:budget(?: is| of)?|spend|under|up to|afford)\s*\$?(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:dollars?|bucks?|\s*\/\s*(?:day|week)|(?:a |per )(?:day|week)|daily|weekly)\b/)||(step==='budget'&&s.match(/^(\d+(?:\.\d+)?)$/))
    if(price){
     const sum=Number(price[1]||price[2]||price[3]),weekly=/\b(week|weekly|wk)\b/.test(s.slice(Math.max(0,price.index-20),price.index+price[0].length+23))
     const daily=Math.floor(Math.round(sum*100)/(weekly?7:1))
