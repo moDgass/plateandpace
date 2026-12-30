@@ -1121,4 +1121,64 @@ dialog:has(.setup-done) .bar{padding-bottom:14px}
  .sp-preview{padding-inline:10px}
  .sp-maps a{font-size:.8rem}
 }
+
+/* Round-trip planning */
+.dr-hint,.dr-path{display:flex;gap:8px;align-items:flex-start}
+.dr-hint{border-top:1px solid #cadebf;margin-top:9px;padding-top:10px;font-size:.9rem;line-height:1.35;color:#205238}
+.dr-hint span,.dr-hint b{display:block}
+.dr-hint span{font-size:.83rem;margin-top:2px;color:#395944}
+.dr-hint svg,.dr-path svg{margin-top:2px;flex:none}
+.sp-preview summary .dr-preview{color:#255c36;display:block;margin-top:5px;font-weight:620}
+.sp-modes.dr-modes{grid-template-columns:repeat(4,minmax(0,1fr))}
+.dr-card{min-width:0;border:1px solid #d8e4d9;background:#fff;border-radius:20px;overflow:hidden}
+.dr-card .dr-top{padding:19px;background:linear-gradient(115deg,#0e392e,#174e40 65%,#28725c);color:#fff}
+.dr-top .sp-eyebrow{color:#d6f8c2}
+.inside .dr-top h3{color:#dbffad;letter-spacing:-.025em;font:670 1.62rem/1.14 Tight,Inter,sans-serif;margin:10px 0 7px}
+.inside .dr-card p,.dr-detail table,.dr-detail ol{font-size:.86rem;line-height:1.47;color:#3f5e4a}
+.inside .dr-top p{color:#eefff3;margin:4px 0}
+.dr-metrics{display:grid;grid-template-columns:1fr 1fr 1fr;gap:5px;margin:13px 0 9px}
+.dr-metrics span{display:grid;gap:3px;text-align:center;background:#ffffff16;border:1px solid #ffffff20;padding:10px 2px;font-size:.78rem;border-radius:12px}
+.dr-metrics b{font:640 1.33rem/1.1 Tight,Inter,sans-serif;color:#fff}
+.dr-card>.btn{width:calc(100% - 28px);margin:13px 14px}
+.dr-detail{padding:0 17px;border-top:1px solid #deeadf}
+.dr-detail summary{font-size:.9rem;line-height:1.4;cursor:pointer;padding:14px 0;font-weight:640;color:#193e2f}
+.dr-detail summary small{display:block;color:#425f4e;font-size:.8rem;font-weight:460;margin:3px 0 0 16px}
+.inside .dr-detail p{margin:0 0 12px}
+.dr-detail [role=status]:empty{display:none}
+.dr-detail [role=status]:not(:empty){margin-top:9px;color:#70400b}
+.dr-detail table{width:100%;border-collapse:collapse;margin-bottom:12px;font-variant-numeric:tabular-nums}
+.dr-detail :is(th,td){padding:7px 4px;text-align:right;border-bottom:1px solid #e4ebe4}
+.dr-detail th:first-child{text-align:left;font-weight:520}
+.dr-detail tbody tr:is(:nth-child(4),:last-child){background:#e9f6de;font-weight:650;color:#193d2d}
+.dr-detail ol{list-style:none;margin:0 0 10px 5px;padding:0}
+.dr-detail li{position:relative;display:flex;align-items:flex-start;gap:10px;justify-content:space-between;padding:0 0 15px 19px;border-left:2px solid #57a77b}
+.dr-detail li:last-child{border-color:transparent;padding-bottom:0}
+.dr-detail li:before{content:"";width:10px;height:10px;background:#1f6b49;border-radius:50%;position:absolute;top:3px;left:-6px;box-shadow:0 0 0 3px #deefd0}
+.dr-detail li small{font-size:.8rem;display:block}
+.dr-detail li>small{text-align:right;flex:none;color:#205237;font-weight:580}
+.dr-detail>.btn,.dr-legs .sp-maps{margin:0 0 12px}
+.dr-fields{display:grid;grid-template-columns:1fr 1fr;gap:11px}
+.dr-fields label{font-size:.86rem;line-height:1.26;display:grid;align-content:space-between}
+.dr-fields input{min-width:0;width:100%}
+.dr-detail form{padding:0 0 10px;gap:10px}
+.inside .dr-detail form p{margin:0}
+.dr-card .dr-credit,.inside .dr-card .dr-small{background:#f0f7eb;color:#3d5949;padding:10px 16px;font-size:.76rem;line-height:1.45;margin:0}
+.dr-credit a,.dr-detail a{font:inherit;color:#195a37;text-decoration:underline;text-underline-offset:2px}
+@media(max-width:530px){
+ .dr-top .sp-eyebrow{font-size:.72rem}
+ .dr-card .dr-top{padding:15px}
+ .dr-detail{padding-inline:13px}
+ .sp-modes.dr-modes button{font-size:.81rem}
+ .dr-metrics b{font-size:1.17rem}
+ .dr-metrics span{font-size:.74rem}
+ .dr-detail :is(th,td){font-size:.79rem;padding-inline:2px}
+ .inside .dr-top h3{font-size:1.42rem}
+}
+@media(max-width:360px){.dr-fields,.sp-modes.dr-modes{grid-template-columns:1fr 1fr}.dr-metrics b{font-size:1rem}}
+
+.dr-apply{padding:12px 14px;background:white}
+.dr-apply+.btn{margin-top:0}
+.dr-detail{background:#fff;border-radius:0;border-inline:none;border-bottom:none}
+.dr-card:has(.dr-apply) .dr-detail summary{padding-block:12px}
+.dr-detail[open]{background:#f5f9f2}
 .snapshot-note{padding:7px 12px;text-align:center;background:#e6f2e8;color:#244535;font-size:.84rem;line-height:1.5}.snapshot-note a{text-decoration:underline;text-underline-offset:2px}

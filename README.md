@@ -31,11 +31,21 @@ Try asking Pace to “Plan my week with $100 for groceries, home meals and three
 
 Choose **See store plan** on a weekly plan, or ask Pace “How much could I save by splitting my groceries across stores?” The calculation uses the weekly list and nearby price data on your device. The store breakdown stays on the device.
 
-1. Compare **Lowest total**, **Up to 2** and **One store**. Pace can mix pack sizes to meet the same quantities. It keeps specific products separate and skips ingredients marked as already in the pantry.
+1. Compare **Best trip**, **Low prices**, **Up to 2** and **One store**. Pace can mix pack sizes to meet the same quantities. It keeps specific products separate and skips ingredients marked as already in the pantry.
 2. Review the estimated savings against the cheapest complete one-store grocery quote, including eligible package sizes. If no store can price the entire basket, Pace shows the available prices and leaves savings unavailable.
 3. Choose **Use this plan & shop** to update the weekly checkout and open a checklist with branch addresses, pack counts, price sources and maps. Choose **Change plan** to adjust the number of stops or return to the original list.
 
 The figures cover the current list within the selected radius. Local prices can include dated listings, observations and shelf prices you enter. Equivalent ingredients may differ by brand. Travel, unentered taxes and extra trip fees can reduce savings. Orders and entered fees are included once in weekly spending.
+
+### Is the extra stop worth it?
+
+**Best trip** compares grocery packages, round-trip fuel and the value of driving and extra stops. **Up to 2** and **One store** limit the number of stops. **Low prices** prioritizes the grocery bill. Travel is shown separately from your food budget. The comparison includes driving for the single store too. If no store has a complete price list, there is no estimate of savings against a single store.
+
+Open **Gas & time settings** to change the example values of $3.50 per US gallon, 28 mpg, $15 per hour and ten minutes per additional stop. Set time to $0 for a cash comparison. Ask “Are the extra stops worth it at 24 mpg and $4 per gallon?” to try different values before applying them. Opening **Round trip** shows the order of stops, miles and time for each leg, including the drive back.
+
+The planner checks every subset and stop order for up to ten priced branches. In larger searches it compares every single store, a shortlist for splits and the grocery-only plan. The start point is the selected city or ZIP reference point, or a one-time device location. The [Bloomington street network](assets/btown-roads.js) uses © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Each row contains latitude and longitude in hundred-thousandths of a degree relative to 39, -87, a snap flag and triples of destination index, meters and modeled seconds. The local calculation uses road directions and speeds estimated by street type. It may miss turn restrictions. Elsewhere the app labels rough estimates using 1.3 times direct distance at 25 mph. There is no live traffic or toll feed.
+
+**Check roads online** is optional for up to twelve priced locations. It sends the rounded start and store coordinates to [FOSSGIS](https://routing.openstreetmap.de/about.html) for an [OSRM driving matrix](https://project-osrm.org/docs/v5.24.0/api/#table-service). The service logs requests. The app keeps that result only in the current tab. If unavailable, the previous estimate stays visible. Opening Google Maps shares the rounded start and stops with Google. Check actual directions in your navigation app.
 
 ## Try a comparison
 

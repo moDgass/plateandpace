@@ -379,7 +379,7 @@ const PaceAI=(()=>{
    $('#pace-intro')?.remove()
    bubble('mine',message);bubble('bot',answer.reply);input.value=''
    if(answer.action)$('#pace-messages').lastElementChild.insertAdjacentHTML('beforeend','<div class="sp-chat">'+answer.action+'</div>')
-   status('Store prices compared on this device.')
+   status('Prices and driving estimates compared on this device.')
    scrollToTurn()
    return
   }
