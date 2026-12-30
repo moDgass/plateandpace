@@ -226,8 +226,11 @@ const PaceSetup=(()=>{
     (saved&&!d.point?.gps?notice('Creating this plan updates your saved meals on this device.'):'')+
     (Journal.active()&&d.workout?notice('This updates your saved workout settings and keeps your logged sets.'):'')+
     (PaceWeek.all().some(([i])=>meals[i]?.custom)&&!changed?notice('Building a new week replaces the current custom dishes.'):'')
+   const stores=calendar&&d.point&&PaceWeek.withPrices(x,()=>PaceStores.priceList(totals(calendar.days.flat(),x,PP.extras),x))
    return intro('check','Here’s your week.','Expand a day to see your meals and exercises. Review the grocery list before you create the plan.')+
-    (calendar?PaceWeek.overview(calendar,x,t)+note(sample+'Nutrition is per person. Home groceries cover everyone you cook for. Restaurant orders are for one. Prices are estimates unless sourced and can change.')+
+    (calendar?PaceWeek.overview(calendar,x,t)+
+     (stores?.complete?check('useStores','yes','Use this store plan for my weekly total ('+money(stores.week)+(stores.extraMissing?'+':'')+') and shopping checklist',false):'')+
+     note(sample+'Nutrition is per person. Home groceries cover everyone you cook for. Restaurant orders are for one. Prices are estimates unless sourced and can change.')+
      (x.style!=='home'&&!calendar.days.flat().some(([i])=>meals[i].brand)?note('I used home recipes because nearby orders weren’t a close fit.'):''):
      notice('I couldn’t fill every meal with these filters. Edit Meals or try fewer meals. Your exclusions are still in place.'))+
     (!hasTraining?notice('I couldn’t build every session with this equipment. Try another routine or equipment list.'):'')+
@@ -245,6 +248,7 @@ const PaceSetup=(()=>{
   const {x,t,calendar}=d.preview
   const opts=new FormData(targetNode())
   if(d.point!==spot)setArea(-1,d.point,true,true)
+  if(opts.has('useStores'))calendar.trip={max:0,picked:[]}
   if(d.workout)training=t
   if(!spot?.gps&&opts.has('saveWeek'))saved=true
   if(d.workout&&opts.has('saveRoutine'))Journal.enable()
@@ -253,7 +257,7 @@ const PaceSetup=(()=>{
   stop()
   view='Meals';render();window.scrollTo(0,0)
   modal('Pace AI',`<div class="setup-done">${intro('check','Your week is ready.',workout?'Explore all seven days or start your first workout. You can ask me for changes any time.':'Open your meal plan or ask me to adjust it.')}
-   ${action('meals','View my week '+ic('arrow',17),'btn dark wide')}${btn('cart','Weekly grocery list','btn wide')}${workout?action('workout','View workout','btn wide'):''}${action('chat',ic('spark',17)+' Ask Pace AI','btn coach-cta wide')}
+   ${action('meals','View my week '+ic('arrow',17),'btn dark wide')}${calendar.trip?btn('splitWalk','Shop by store','btn wide'):btn('cart','Weekly grocery list','btn wide')}${workout?action('workout','View workout','btn wide'):''}${action('chat',ic('spark',17)+' Ask Pace AI','btn coach-cta wide')}
    ${note((saved?'Meal saving is on.':'Meals stay in this tab unless you enable saving.')+(workout?(Journal.active()?' Workout saving is on.':' Workout saving is separate.') :''))}</div>`)
  }
  function paint(){

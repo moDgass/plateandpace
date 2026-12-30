@@ -27,6 +27,16 @@ Try asking Pace to “Plan my week with $100 for groceries, home meals and three
 - **Grocery list** shows the packages needed after pantry items, plus orders and extra costs. **Shop with a checklist** tracks items picked up while keeping their cost in the total.
 - Pace favors nearby stores with more ingredient prices and compares costs for similar coverage. Partial coverage can include labeled estimates. Open **Compare stores** for branch quotes and price dates. Enter a shelf price where needed. Taxes, tips and fees are included only if you add them.
 
+## Shop by store
+
+Choose **See store plan** on a weekly plan, or ask Pace “How much could I save by splitting my groceries across stores?” The calculation uses the weekly list and nearby price data on your device. The store breakdown stays on the device.
+
+1. Compare **Lowest total**, **Up to 2** and **One store**. Pace can mix pack sizes to meet the same quantities. It keeps specific products separate and skips ingredients marked as already in the pantry.
+2. Review the estimated savings against the cheapest complete one-store grocery quote, including eligible package sizes. If no store can price the entire basket, Pace shows the available prices and leaves savings unavailable.
+3. Choose **Use this plan & shop** to update the weekly checkout and open a checklist with branch addresses, pack counts, price sources and maps. Choose **Change plan** to adjust the number of stops or return to the original list.
+
+The figures cover the current list within the selected radius. Local prices can include dated listings, observations and shelf prices you enter. Equivalent ingredients may differ by brand. Travel, unentered taxes and extra trip fees can reduce savings. Orders and entered fees are included once in weekly spending.
+
 ## Try a comparison
 
 1. Open the [Bloomington sample](https://modgass.github.io/plateandpace/#packs-bloomington) in a fresh browser profile.

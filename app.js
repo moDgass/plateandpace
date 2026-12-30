@@ -92,8 +92,14 @@ const optionCache=new Map()
 function branchSizes(k){
  const r=selectedMarket(),g=goods[k]
  if(!r?.shop||!g?.shop||!g.product||p.groceryMode==='web'||p.avoid.length)return []
- const root=g.product.split(' - ')[0]
- const key=r.shop+'/'+k+'/'+g.product
+ return matchingSizes(k,r)
+}
+function matchingSizes(k,r){
+ const source=FRESH[r?.shop]?.[0]?.[k]
+ if(!source||p.avoid.length)return []
+ const [product,,units]=source
+ const root=product.split(' - ')[0]
+ const key=r.shop+'/'+k+'/'+product
  if(!optionCache.has(key)){
   const convert=name=>{
    const m=name.split(' - ').at(-1).match(/^([\d.]+) (Pound|Ounce|Fluid ounce)$/i)
@@ -101,18 +107,18 @@ function branchSizes(k){
    const unit=m[2].toLowerCase()
    return {type:unit==='fluid ounce'?'volume':'weight',size:+m[1]*(unit==='pound'?16:1)}
   }
-  const base=convert(g.product),rows=[]
+  const base=convert(product),rows=[]
   if(base?.size)for(const [code,name,,slug] of FRESH[r.shop][1]){
-   if(name===g.product||name.split(' - ')[0]!==root)continue
+   if(name===product||name.split(' - ')[0]!==root)continue
    const alt=convert(name)
    if(!alt?.size||alt.type!==base.type)continue
-   rows.push([code,slug,name,g[3]*alt.size/base.size])
+   rows.push([code,slug,name,units*alt.size/base.size])
   }
   optionCache.set(key,rows)
  }
  return optionCache.get(key).map(([code,slug,name,yieldN])=>{
   const url=freshLink(r.shop,slug)
-  return {name,code,url,yieldN,cost:FRESH[r.shop][1].find(x=>x[0]===code)[2],label:'Fresh Thyme online',day:quoteDates.get(listingId(url))?.[1]||'2026-12-28'}
+  return {name,code,url,yieldN,cost:quoteDates.get(listingId(url))?.[0]??FRESH[r.shop][1].find(x=>x[0]===code)[2],label:'Fresh Thyme online',day:quoteDates.get(listingId(url))?.[1]||'2026-12-28'}
  }).filter(x=>Number.isInteger(x.cost)&&x.cost>0)
 }
 function packageOffer(k,choice=p.packageChoices?.[k]){
@@ -328,7 +334,7 @@ function mealRow(r,j){
 }
 function menu(){
  if(!plan.length)return heading('No matching meals','This area has no match for all of your eating occasions.',btn('coach','Ask Pace AI','btn coach-cta')+btn('prefs','Change preferences','btn dark'))+'<p>Try a different number of meals or choose another location. Your ingredient filters are still active.</p>'+menuShortcut()
- const weekly=PaceWeek.active(),t=PaceWeek.basket(),day=weekly?totals(plan,p):t,[cal,protein,carbs,fat]=day.facts, n=Object.keys(t.basket).filter(k=>!p.pantry.includes(k)).length+shoppingEntries().length
+ const weekly=PaceWeek.active(),base=PaceWeek.basket(),offer=weekly?PaceStores.forWeek(base):null,t=PaceStores.display(base,offer),day=weekly?totals(plan,p):t,[cal,protein,carbs,fat]=day.facts, n=Object.keys(t.basket).filter(k=>!p.pantry.includes(k)).length+shoppingEntries().length
  const checks=[]
  if(day.rows.some(r=>r.m.preference&&Object.keys(r.items).some(k=>!goods[k].shop&&!goods[k].retail&&p.prices[k]==null)))checks.push('New protein recipes use estimated package prices unless you enter a price. Check each ingredient for its label.')
  if(t.portionMissing&&!t.missing)checks.push('Portion costs exclude missing prices. Enter a package price to complete the estimate.')
@@ -348,7 +354,7 @@ function menu(){
  if(spot&&day.rows.filter(r=>r.m.brand).length<(p.style==='mix'?1:p.style==='out'?2:0))checks.push('Fewer restaurant meals fit your choices.')
  if(p.favorite!=='Any'&&p.style!=='home'&&!day.rows.some(r=>r.m.brand===p.favorite))checks.push(p.favorite+' is missing from this plan.')
  return heading(weekly?'Your weekly plan':'Your daily plan',(spot?'Planning for '+city():'Choose a location for nearby prices')+' · '+(p.custom&&!p.sampleGoals?'Your targets':'Sample targets'),(weekly?'':btn('weekPlan','Plan my week','btn subtle'))+btn('coach',ic('spark',17)+'Ask Pace AI','btn coach-cta')+btn('prefs',ic('tune')+(p.custom?'Preferences':'Personalize'),'btn dark'))+
- (weekly?PaceWeek.bar()+PaceWeek.daySummary(day):summary(t))+(checks.length?`<div class="notice">${ic('info')}<div>${checks.join(' ')}</div></div>`:'')+
+ (weekly?PaceWeek.bar(false,offer)+PaceWeek.daySummary(day):summary(t))+(checks.length?`<div class="notice">${ic('info')}<div>${checks.join(' ')}</div></div>`:'')+
  `<div class="layout"><section class="mealset"><div class="between section-title"><h2>${weekly?PaceWeek.title()+' meals':'Today’s meals'}</h2>${btn('shuffle',ic('refresh',16)+'New mix','textbtn')}</div>
  <div class="stack">${day.rows.map(mealRow).join('')}</div>
  <div class="shortcuts">${menuShortcut()}${btn('local',ic('pin',16)+'Nearby menus','textbtn')}${btn('compare',ic('bag',16)+'Compare stores','textbtn')}</div>
@@ -356,9 +362,9 @@ function menu(){
  <div class="endrow"><span>Daily totals · ${carbs} g carbs · ${fat} g fat</span>${btn('nutrition','Breakdown '+ic('next',14),'textbtn')}</div>${extraList()}</section>
  <aside><section class="panel shop"><div class="between"><h2>${weekly?'Weekly grocery list':'Shopping list'}</h2><span class="badge">${ic('bag',20)}</span></div>
  <p>${n===0?'No new grocery items':n+' grocery item'+(n===1?'':'s')+' to buy'} · ${t.rows.filter(r=>r.m.brand).length} to order</p>
- <div class="bill"><div><span>Grocery packages</span><b>${money(t.packages)}${t.unpriced?'+':''}</b></div><div><span>Restaurant orders</span><b>${money(t.orders)}</b></div>${PP.extras.length?'<div><span>Added items</span><b>'+money(t.additions)+(t.missing?'+':'')+'</b></div>':''}${p.fee?'<div><span>Extras</span><b>'+money(p.fee)+'</b></div>':''}
+ <div class="bill"><div><span>${offer?.use?'Store plan':offer?.complete&&offer.total!==t.packages?'Original packages':'Grocery packages'}</span><b>${money(t.packages)}${t.unpriced?'+':''}</b></div><div><span>Restaurant orders</span><b>${money(t.orders)}</b></div>${PP.extras.length?'<div><span>Added items</span><b>'+money(t.additions)+(t.missing?'+':'')+'</b></div>':''}${p.fee?'<div><span>Extras</span><b>'+money(p.fee)+'</b></div>':''}
  <div><strong>${t.missing||t.unpriced?"Known subtotal":"Est. checkout"}</strong><strong>${money(t.checkout)}${t.missing||t.unpriced?'+':''}</strong></div></div>
- <p class="fine">${selectedMarket()?selectionLabel()+' · ':''}Portions cost ${money(t.portion)}${t.portionMissing?' + unpriced items':''}. Checkout includes full packages, excluding pantry items.</p>${packShortcut(t)}${btn('cart','View shopping list '+ic('arrow'),'btn subtle wide')}${btn('compare',ic('swap',16)+'Compare grocery prices','btn dark wide')}${btn('shop',ic('search',16)+'Find a product','btn subtle wide')}</section>
+ ${offer?.use?'<p class="fine">Shopping at '+PaceStores.branchNames(offer)+'. Recipe costs use your original store for reference.</p>'+btn('splitWalk','Shop by store '+ic('arrow'),'btn dark wide'):`<p class="fine">${selectedMarket()?selectionLabel()+' · ':''}Portions cost ${money(t.portion)}${t.portionMissing?' + unpriced items':''}. Checkout includes full packages, excluding pantry items.</p>${packShortcut(t)}`}${btn('cart',(offer?.use?'Prices & pantry':'View shopping list')+' '+ic('arrow'),'btn subtle wide')}${btn('compare',ic('swap',16)+'Compare grocery prices','btn dark wide')}${btn('shop',ic('search',16)+'Find a product','btn subtle wide')}</section>
  <section class="pacer"><div class="badge">${ic('Workouts',23)}</div><div><span class="eyebrow">${weekly?PaceWeek.title():'Today’s workout'}</span><h3>${PaceWeek.workoutName()}</h3><p>${PaceWeek.rest()?'Recovery':training.mins?training.mins+' min':'No time limit'} · ${placeName()}</p></div><button class="round" data-go="Workouts" aria-label="Open workout">${ic('arrow',19)}</button></section>
  <button class="textbtn save" data-do="privacy">${ic(saved?'check':'info',16)}${saved&&!PP.extras.length&&!PaceWeek.all().some(([i])=>meals[i].custom)?'Saved on this device':'Session only · Manage saving'}</button></aside></div>
  <p class="caution">Prices in USD. Dated listings can change. Unconfirmed prices and nutrition are estimates. Add taxes, tips or delivery in the shopping list. Food images are illustrations.</p>`
@@ -458,13 +464,14 @@ function meal(j){
  ${btn('swap:'+j,ic('swap')+'Swap this meal','btn dark wide')}`)
 }
 function swap(j){
- const weekly=PaceWeek.active(),t=weekly?PaceWeek.basket():totals(plan,p),cap=weekly?PaceWeek.budget(p):p.budget,label=slots(p)[j],alt=PP.swapOptions(plan,j,p)
+ const reprice=PaceStores.calculator(p,PaceWeek.trip())
+ const weekly=PaceWeek.active(),t=weekly?reprice(PaceWeek.basket()):totals(plan,p),cap=weekly?PaceWeek.budget(p):p.budget,label=slots(p)[j],alt=PP.swapOptions(plan,j,p)
  modal('Swap '+label.toLowerCase(),(weekly?'<p>Swap one meal. Compare your new weekly checkout and the day’s nutrition.</p>':'<p>See how a different choice changes your full day. Totals include any extras you entered.</p>')+
  (alt.length?alt.map(({day:a,i,q})=>{
   const row=a.rows[j],day=a
-  if(weekly)a=totals(PaceWeek.all().map((r,k)=>k===PaceWeek.index()*p.count+j?[i,q]:r),p,PP.extras)
+  if(weekly)a=reprice(totals(PaceWeek.all().map((r,k)=>k===PaceWeek.index()*p.count+j?[i,q]:r),p,PP.extras))
   const cost=weekly?a.checkout:a.used,delta=cost-(weekly?t.checkout:t.used)
-  return `<button data-do="pick:${j}:${i}:${q}" class="alternative">${photo(i)}<span><b>${row.m.n}</b><small>${sourceOf(row)} · ${portion(q)} · ${money(row.cost)}</small><small>${Math.round(row.facts[0])} kcal · ${Math.round(row.facts[1])} g protein</small><small>Day · ${day.facts[0]} kcal · ${day.facts[1]} g protein</small><small class="${cost>cap?'red':'green'}">${weekly?'Week':'Day'} ${money(cost)} · ${a.unpriced||a.missing||t.unpriced||t.missing||a.portionMissing||t.portionMissing?'incomplete price':delta<0?'save '+money(-delta):delta===0?'same cost':'add '+money(delta)}${cost>cap?' · over budget':''}</small></span>${ic('next')}</button>`
+  return `<button data-do="pick:${j}:${i}:${q}" class="alternative">${photo(i)}<span><b>${row.m.n}</b><small>${sourceOf(row)} · ${portion(q)} · ${money(row.cost)}</small><small>${Math.round(row.facts[0])} kcal · ${Math.round(row.facts[1])} g protein</small><small>Day · ${day.facts[0]} kcal · ${day.facts[1]} g protein</small><small class="${cost>cap?'red':'green'}">${weekly?'Week':'Day'} ${money(cost)} · ${a.storeFallback||t.storeFallback?'original store estimate':a.unpriced||a.missing||t.unpriced||t.missing||a.portionMissing||t.portionMissing?'incomplete price':delta<0?'save '+money(-delta):delta===0?'same cost':'add '+money(delta)}${cost>cap?' · over budget':''}</small></span>${ic('next')}</button>`
  }).join(''):'<p>No other choices match your filters.</p>')+btn('prefs','Change preferences','textbtn'))
 }
 function ingredientSource(g){
@@ -479,8 +486,8 @@ function ingredientSource(g){
  return g[10]?ext('https://www.target.com/p/-/A-'+g[10],'Target reference · estimated local price'):'Estimated price'
 }
 function cart(){
- const t=PaceWeek.basket()
- modal(PaceWeek.active()?'Weekly grocery list':'Shopping list',`${PaceWeek.active()?'<p class="wk-cart-note">Seven days combined · '+money(PaceWeek.budget(p))+' budget. Shared ingredients are added up before rounding to whole packages. Reference estimates can differ from shelf prices.</p>'+btn('weekShop','Shop with a checklist','btn dark wide'):''}<div class="cartActions">${btn('compare',ic('swap',17)+'Compare stores','btn dark')}${btn('staples','+ Add groceries','btn subtle')}</div>
+ const t=PaceWeek.basket(),offer=PaceWeek.active()?PaceStores.forWeek(t):null
+ modal(PaceWeek.active()?'Weekly grocery list':'Shopping list',`${PaceWeek.active()?'<p class="wk-cart-note">Seven days combined · '+money(PaceWeek.budget(p))+' budget. Shared ingredients are added up before rounding to whole packages. Reference estimates can differ from shelf prices.</p>'+PaceStores.panel(offer,'cart')+(offer.use?'<p class="sp-note">Prices below are for the original store. Pantry changes update the store plan when you save.</p>':btn('weekShop','Shop with a checklist','btn dark wide')):''}<div class="cartActions">${btn('compare',ic('swap',17)+'Compare stores','btn dark')}${btn('staples','+ Add groceries','btn subtle')}</div>
  ${packShortcut(t)}${searchInvite()}${exactCart()}<p>${selectionLabel()} · ${p.people} at home. ${p.skipRecipes?'Recipe ingredients excluded.':'Check off items you have.'}${p.groceryMode==='web'?' Confirm these web prices at your branch.':''}</p>
  <form id="cart">
  ${Object.entries(t.basket).map(([k,v])=>{
@@ -510,7 +517,7 @@ function quote(){
  d.getAll('pantry').forEach(k=>pantry.add(k))
  const next={...p,prices,pantry:[...pantry],fee:Math.round(+d.get('extras')*100)}
  const t=PaceWeek.basket(next)
- $('#quote').innerHTML=(PaceWeek.active()?'<span>Weekly budget<strong>'+capMessage(t)+'</strong></span>':'')+'<span>Portions<strong>'+money(t.portion)+(t.portionMissing?' + unpriced':'')+'</strong></span><span>Checkout<strong>'+money(t.checkout)+(t.missing||t.unpriced?'+ unpriced items':'')+'</strong></span>'
+ $('#quote').innerHTML=(PaceWeek.active()?'<span>'+(PaceWeek.trip()?'Original list':'Weekly budget')+'<strong>'+capMessage(t)+'</strong></span>':'')+'<span>Portions<strong>'+money(t.portion)+(t.portionMissing?' + unpriced':'')+'</strong></span><span>Checkout<strong>'+money(t.checkout)+(t.missing||t.unpriced?'+ unpriced items':'')+'</strong></span>'
  return next
 }
 
@@ -760,7 +767,7 @@ function sources(){
 }
 function privacy(){
  modal('Privacy & reset',`<p>Your plan runs on this device. GitHub Pages receives web requests, including your IP address, when you load this site. The built-in place directory works offline. Barcode photos are decoded in your browser with ZXing. Product searches and Walmart cart imports run on this device. Pasted cart text is never sent to the price service. Confirmed product names, quantities and prices are saved in this browser if saving is on. Search local map sends your location rounded to three decimals and your network address to Overpass only when selected. That map request excludes nutrition and budget inputs. External links open other providers. A Walmart search link includes the selected product name and package. Pasted receipt text stays in this tab. Only a confirmed amount and its date are used as a price. Map searches share the displayed area or destination with Apple Maps or Google Maps. Packaged-food search downloads a static list of labels on first use. Your queries stay in the browser. The GitHub Pages copy uses a menu and price snapshot. Live price checks are available on the Cloudflare app. The two sites store plans separately.</p>
- <p>${saved?'Saving is on.':'Saving is off.'} Saving remembers your seven-day calendar, shopping checkmarks, scheduled training days, shopping list, chosen products, store prices, budget, targets, filters, standard meals, grocery prices, pantry and selected city or ZIP in this browser. Anyone with this browser profile may see them. Precise GPS, body measurements, custom dishes, additional items and workout progress are excluded. Pace AI setup keeps location lookups, the optional calculator and quick choices on your device. Only Send to AI shares typed setup text and the step name with Cloudflare Workers AI. On-device setup and guided chat work without the model. Optional AI chat sends your message, up to two recent exchanges and a short summary of your meal and workout plan to Cloudflare Workers AI when you send. You can inspect the summary before sending. Keep private details out of messages. We keep chat in memory until you close it. The app does not save a chat log. A temporary request limit uses your network address. Workout history has its own saving setting under Workouts.</p>
+ <p>${saved?'Saving is on.':'Saving is off.'} Saving remembers your seven-day calendar, shopping checkmarks, store plan, radius and entered store prices for the list, scheduled training days, shopping list, chosen products, store prices, budget, targets, filters, standard meals, grocery prices, pantry and selected city or ZIP in this browser. Anyone with this browser profile may see them. Precise GPS, body measurements, custom dishes, additional items and workout progress are excluded. Pace AI setup keeps location lookups, the optional calculator and quick choices on your device. Only Send to AI shares typed setup text and the step name with Cloudflare Workers AI. On-device setup and guided chat work without the model. Optional AI chat sends your message, up to two recent exchanges and a short summary of your meal and workout plan to Cloudflare Workers AI when you send. You can inspect the summary before sending. Keep private details out of messages. We keep chat in memory until you close it. The app does not save a chat log. A temporary request limit uses your network address. Workout history has its own saving setting under Workouts.</p>
  ${spot?.gps||PP.extras.length||PaceWeek.all().some(([i])=>!!meals[i].custom)?'<p class="notice">GPS sessions, custom meals and extra items stay in this tab. A previously saved plan stays unchanged. Choose a city and built-in dishes to enable saving.</p>':btn('save',saved?'Stop saving and clear saved copy':'Save on this device','btn dark wide')}
  ${btn('reset','Reset plan and delete stored data','btn wide')}`)
 }
@@ -784,6 +791,10 @@ document.addEventListener('click',e=>{
  if(!b.dataset.do)return
  const [act,x,y]=b.dataset.do.split(':'),i=Number(x),j=Number(y)
  switch(act){
+ case 'splitStores':if(saveListDraft())PaceStores.open(i);break
+ case 'splitWalk':if(saveListDraft())PaceStores.open(undefined,true);break
+ case 'splitApply':PaceStores.apply(i);break
+ case 'splitReset':PaceStores.apply(null);break
  case 'weekPlan':PaceSetup.open();break
  case 'weekShop':if(saveListDraft())PaceWeek.shopping();break
  case 'weekSchedule':PaceWeek.editDays();break
@@ -881,7 +892,7 @@ document.addEventListener('click',e=>{
  case 'useShop':{
   if(nearShop?.shop!==i&&Object.keys(goods).some(k=>p.prices[k]!=null)&&!confirm('Change stores and clear your edited grocery prices?'))break
   if(nearShop?.shop!==i){
-   groceryEdits();delete p.packageChoices;delete p.weekAuto;delete p.groceryStore;delete p.groceryMode;delete p.checkedPrices;p.shop=i
+   groceryEdits();PaceWeek.setTrip(null);delete p.packageChoices;delete p.weekAuto;delete p.groceryStore;delete p.groceryMode;delete p.checkedPrices;p.shop=i
    for(const k of Object.keys(goods))delete p.prices[k]
    nearShop=places.find(x=>x.shop===i);setShoppingSource();syncPurchases()
    variants=[];persist();render()
@@ -1037,7 +1048,7 @@ document.addEventListener('submit',e=>{
   if(!next.budget){f.querySelector('.error').textContent='Enter at least one cent per day.';return}
   const wk=weekly?PaceWeek.create(next,training,PaceWeek.trainingCount(),PaceWeek.start(),PaceWeek.index()):null
   const prev=PaceWeek.snapshot()
-  if(wk&&prev){wk.phases=prev.phases;wk.checks=prev.checks;wk.picked=prev.picked}
+  if(wk&&prev){wk.phases=prev.phases;wk.checks=prev.checks;wk.picked=prev.picked;wk.trip=prev.trip}
   const a=weekly?wk?.days[wk.index]:plans(next)[0]
   if(!a){if(f.querySelector('.coach-edit'))f.querySelector('.coach-edit').open=true;f.querySelector('.error').textContent='No meal matches every slot. Try two meals or adjust your food preferences.';return}
   if(f.dataset.coach&&v('place'))applyRoutine(d)

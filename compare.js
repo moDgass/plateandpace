@@ -111,7 +111,7 @@ function chooseMarket(id,mode){
  if((!old||p.groceryMode==='web')&&Object.keys(goods).some(k=>p.prices[k]!=null)&&!confirm('Replace your edited package prices with this comparison?'))return
  groceryEdits()
  if(old!==r||(p.groceryMode||"local")!==mode)delete p.packageChoices
- delete p.weekAuto;p.groceryStore=storeId(r);p.shop=r.shop||0;p.groceryMode=mode
+ PaceWeek.setTrip(null);delete p.weekAuto;p.groceryStore=storeId(r);p.shop=r.shop||0;p.groceryMode=mode
  for(const k of Object.keys(goods))delete p.prices[k]
  if(mode==='local')Object.assign(p.prices,cartEdits.get(storeId(r))||{})
  setShoppingSource();syncPurchases();variants=[];rememberChecked();persist();go('Meals');cart()
@@ -126,7 +126,7 @@ function restoreMarket(){
   const checked={...RETAIL.local[r.key]}
   for(const k of Object.keys(standardGoods)){
    const v=p.checkedPrices[k]
-   if(Number.isInteger(v?.price)&&v.price>=0&&v.price<=200000&&/^\d{4}-\d\d-\d\d$/.test(v.date))checked[k]={price:v.price,date:v.date}
+   if(Number.isInteger(v?.price)&&v.price>=0&&v.price<=200000&&/^\d{4}-\d\d-\d\d$/.test(v.date)&&v.date>=RETAIL.day)checked[k]={price:v.price,date:v.date}
   }
   branches.set(storeId(r),checked)
  }
@@ -232,7 +232,7 @@ function priceOverview(near,web){
  const cell=q=>q?btn('jumpDeal:'+q.r.id+':'+q.mode,`<b>${q.matched?money(q.total):q.lines.some(g=>canCheckLine(q.r,g.k))?'Check':'Enter'}</b>${!q.complete&&q.matched?'<small>'+q.matched+'/'+q.lines.length+' priced</small>':q.lines.some(x=>x.observed)?'<small>Historical</small>':''}`,'jumpCost'+(q.complete?'':' partCost')):'—'
  return `<div class="fastPrices"><table><caption>Compare by retailer</caption><thead><tr><th scope="col">Grocer</th><th scope="col">Local</th>${hideWeb?'':'<th scope="col">Retailer web</th>'}</tr></thead><tbody>
  ${rows.map(({name,closest:q,count,ref})=>`<tr><th scope="row">${name}<small>${count} ${count===1?'store':'stores'}</small></th><td>${cell(q)}</td>${hideWeb?'':'<td>'+cell(ref)+'</td>'}</tr>`).join('')}
- </tbody></table><p class="fine">Local shows the lowest full list per grocer where available.${hideWeb?'':' Web prices are unconfirmed locally.'} Tap a price for details.</p></div>`
+ </tbody></table><p class="fine">Local shows the lowest full list per grocer where available. ${PaceWeek.active()?'This table uses your selected or standard packs. Pace AI also checks alternative sizes.':''}${hideWeb?'':' Web prices are unconfirmed locally.'} Tap a price for details.</p></div>`
 }
 function jumpToDeal(id,mode){
  const el=$('#deal-'+mode+'-'+id)
@@ -273,10 +273,11 @@ function compareView(){
  const rest=local.filter(q=>!priced.includes(q))
  const choose=stores.length?`<div class="marketPicker"><label>Compare any nearby grocery store<select id="chooseBranch">${options([['','Select a store…'],...stores.map(r=>[r.id,showMiles(r)+' · '+r.name+' · '+r.addr])],focusBranch??'')}</select></label>${btn('compareBranch','View store','btn subtle')}</div>`:''
  const more=rest.length?`<details class="checkOthers" ${!priced.length&&localOnly?'open':''}><summary>Check individual locations (${rest.length})</summary><p class="fine">Check for online prices at participating stores, or enter prices from a receipt. A missing price does not mean an item is out of stock.</p>${section(rest)}</details>`:''
- return top+intro+recipeChoice()+priceOverview(local,refs)+priceControls(stores,needs)+exactCart()+`<div class="compareFilters">${select('compareMiles','Within',[1,3,5,10,15,25,50].map(x=>[x,x+(x===1?' mile':' miles')]),limit)}
+ const storesPlan=PaceWeek.active()?PaceStores.panel(PaceStores.forWeek(PaceWeek.basket(),p,PaceWeek.trip(),qLocal),'compare'):''
+ return top+storesPlan+intro+recipeChoice()+priceOverview(local,refs)+priceControls(stores,needs)+exactCart()+`<div class="compareFilters">${select('compareMiles','Within',[1,3,5,10,15,25,50].map(x=>[x,x+(x===1?' mile':' miles')]),limit)}
  ${select('compareSort','Sort by',[['cost','List cost'],['distance','Nearest']],compareSort)}${check('localPrices','yes','Store-specific only',localOnly)}</div>
  <section class="priceBlock"><h2>Store-specific prices</h2>
- <p>${!stores.length?'No grocery stores in this radius. Try a wider search.':!priced.length?'No local prices on file for this list. Check an individual store or enter shelf prices below.':'Online prices can differ from shelf prices. Only full lists qualify for the lowest total. Partial lists show a subtotal.'}</p>
+ <p>${!stores.length?'No grocery stores in this radius. Try a wider search.':!priced.length?'No local prices on file for this list. Check an individual store or enter shelf prices below.':'Online prices can differ from shelf prices. Only full lists qualify for the lowest total for these pack sizes. Partial lists show a subtotal.'}</p>
  ${section(priced)}${more}${choose}</section>
  ${!localOnly&&refs.length?`<section class="priceBlock refs"><h2>Retailer listings</h2>
  <p>Published web prices, unconfirmed at your store. Nearby branches share one reference total per chain. Check your location at the retailer before shopping.</p>${section(refs,true)}</section>`:''}

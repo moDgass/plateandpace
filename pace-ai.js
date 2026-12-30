@@ -50,7 +50,8 @@ const PaceAI=(()=>{
   if(j<0)fail('This plan has no '+e.meal+'. Try changing the meal count first.')
   const original=old.rows[slots(old.food).indexOf(slots(x)[j])]||rows[j]
   const baseRows=rows.map((r,i)=>i===j?original:r),base=totals(baseRows,x)
-  const priceWeek=d=>totals(old.week.days.flatMap((r,n)=>n===old.week.index?d:r),x,PP.extras)
+  const reprice=PaceStores.calculator(x,old.week?.trip)
+  const priceWeek=d=>reprice(totals(old.week.days.flatMap((r,n)=>n===old.week.index?d:r),x,PP.extras))
   const prior=old.week?priceWeek(baseRows):base
   const limit=old.week?PaceWeek.budget(x):x.budget
   let best=null,score=Infinity
@@ -62,7 +63,7 @@ const PaceAI=(()=>{
     const list=rows.map((r,k)=>j===k?[i,q]:r),day=totals(list,x)
     const overall=old.week?priceWeek(list):day
     if(e.prefer==='cheaper'&&old.week){
-     if(overall.unpriced||overall.missing||prior.unpriced||prior.missing||overall.checkout>=prior.checkout)continue
+     if(overall.storeFallback||prior.storeFallback||overall.unpriced||overall.missing||prior.unpriced||prior.missing||overall.checkout>=prior.checkout)continue
     }else if(!improves(base,day,x,e.prefer))continue
     const cost=old.week?overall.checkout:day.used
     const [cal,pr]=day.facts
@@ -169,7 +170,7 @@ const PaceAI=(()=>{
    const week=regenerate?PaceWeek.create(x,t,n,base.week?.start||PaceWeek.localDate(),i):JSON.parse(JSON.stringify(base.week))
    if(!week)fail('No complete week fits these filters. Try fewer meals per day.')
    if(!first){
-    week.picked=base.week.picked
+    week.picked=base.week.picked;week.trip=base.week.trip
     if(e.sessions!=null||base.train.split!==t.split)week.phases=PaceWeek.schedule(n,0,t.split)
     else week.phases=base.week.phases.slice()
     if(e.session&&week.phases[i]!=null)week.phases[i]=t.phase
@@ -190,7 +191,10 @@ const PaceAI=(()=>{
   const {food:x,rows,train:t}=next,lines=[]
   if(next.week){
    const w=next.week,cap=PaceWeek.budget(x)
-   const z=PaceWeek.withPrices(x,()=>totals(w.days.flat(),x,PP.extras))
+   const z=PaceWeek.withPrices(x,()=>{
+    const raw=totals(w.days.flat(),x,PP.extras)
+    return PaceStores.display(raw,PaceStores.forWeek(raw,x,w.trip||null))
+   })
    const cost=z.unpriced||z.missing?'a partial checkout of '+money(z.checkout):'an estimated checkout of '+money(z.checkout)
    const changes=rows.flatMap((r,j)=>!eq(base.rows[j],r)?[j]:[])
    const change=base.week&&changes.length===1&&eq(base.food,x)?'For '+slots(x)[changes[0]].toLowerCase()+' on day '+(w.index+1)+', I picked '+meals[rows[changes[0]][0]].n+'. ':''
@@ -302,7 +306,7 @@ const PaceAI=(()=>{
   ]:[
    'Swap lunch for something with more protein.',
    'Plan my week with $100 per week, home meals and 3 workouts.',
-   'Make dinner cheaper and give me a 30-minute home workout.'
+   PaceWeek.active()?'How much could I save by splitting my groceries across stores?':'Make dinner cheaper and give me a 30-minute home workout.'
   ]}
   modal('Pace AI',`<div id="pace-chat">
    <div class="pace-top"><span>${ic('spark',17)} Meals &amp; workouts</span>${button('guide','Use guided chat')}</div>
@@ -370,8 +374,21 @@ const PaceAI=(()=>{
    status('Remove contact details or street addresses before sending. Use Nearby for location.')
    return
   }
+  if(PaceStores.asks(message)){
+   const answer=PaceStores.answer(c.draft||snapshot(),message)
+   $('#pace-intro')?.remove()
+   bubble('mine',message);bubble('bot',answer.reply);input.value=''
+   if(answer.action)$('#pace-messages').lastElementChild.insertAdjacentHTML('beforeend','<div class="sp-chat">'+answer.action+'</div>')
+   status('Store prices compared on this device.')
+   scrollToTurn()
+   return
+  }
   if(PaceRules.costQuestion(message)){
-   const {food,rows,week}=c.draft||snapshot(),day=PaceWeek.withPrices(food,()=>week?totals(week.days.flat(),food,PP.extras):totals(rows,food))
+   const {food,rows,week}=c.draft||snapshot(),day=PaceWeek.withPrices(food,()=>{
+    if(!week)return totals(rows,food)
+    const raw=totals(week.days.flat(),food,PP.extras)
+    return PaceStores.display(raw,PaceStores.forWeek(raw,food,week.trip||null))
+   })
    const portion=day.portionMissing?'partially priced':money(day.portion)
    const checkout=day.missing||day.unpriced?'partially priced':money(day.checkout)
    const reply='Food eaten counts the portion you use. A quarter of a $4 bag counts as $1. Full checkout counts the whole $4 when you buy it. Both include orders, fees and extras.\n\n'+

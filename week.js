@@ -167,7 +167,7 @@ const PaceWeek=(()=>{
  function record(){
   if(!current)return
   const {start,days,index,phases}=current
-  return {start,days,index,phases,picked:current.picked}
+  return {start,days,index,phases,picked:current.picked,trip:PaceStores.saveTrip(current.trip)}
  }
  function progress(){
   sync()
@@ -179,7 +179,7 @@ const PaceWeek=(()=>{
     !Array.isArray(w.days)||w.days.length!==7||
     !w.days.every(day=>Array.isArray(day)&&day.length===p.count&&day.every((row,j)=>Array.isArray(row)&&row.length===2&&
      choices(slots(p)[j],p).includes(row[0])&&PP.sizes.includes(row[1])&&(!meals[row[0]].brand||row[1]===1))))return
-  current={start:w.start,index:w.index,days:w.days,phases:w.phases,checks:{},picked:Array.isArray(w.picked)?w.picked.filter(v=>typeof v==='string'&&v.length<=400).slice(0,300):[]}
+  current={start:w.start,index:w.index,days:w.days,phases:w.phases,checks:{},trip:PaceStores.restoreTrip(w.trip),picked:Array.isArray(w.picked)?w.picked.filter(v=>typeof v==='string'&&v.length<=400).slice(0,300):[]}
   plan=current.days[current.index]
  }
  function restoreChecks(data){
@@ -221,8 +221,9 @@ const PaceWeek=(()=>{
   w.phases=prior.phases
   p=x;setShoppingSource();syncPurchases();install(w)
  }
- function calculate(w,x){
-  const total=totals(list(w),x,PP.extras),cap=budget(x)
+ function calculate(w,x,offer){
+  const raw=totals(list(w),x,PP.extras),cap=budget(x)
+  const route=offer||PaceStores.forWeek(raw,x,w.trip||null),total=PaceStores.display(raw,route)
   const keys=Object.keys(total.basket).filter(k=>!x.pantry.includes(k))
   const manual=k=>x.prices[k]!=null||x.packageChoices?.[k]&&!x.packageChoices[k].code
   const local=keys.filter(k=>!manual(k)&&x.groceryMode!=='web'&&(goods[k].shop||goods[k].retail?.cost!=null)).length
@@ -230,10 +231,11 @@ const PaceWeek=(()=>{
   const unpriced=total.unpriced+total.missing
   const extra=Object.keys(x.buy||{}).length
   const market=selectedMarket(),diff=cap-total.checkout
-  const coverage=[local&&market?market.name+' · '+market.addr+' · '+local+' of '+keys.length+' ingredient prices':keys.length?'No local ingredient prices':'',
+  const coverage=route.use?'Shopping at '+PaceStores.branchNames(route):[local&&market?market.name+' · '+market.addr+' · '+local+' of '+keys.length+' ingredient prices':keys.length?'No local ingredient prices':'',
    known?known+' entered by you':'',keys.length-local-known>0?(keys.length-local-known)+' estimated or unpriced':'',extra?extra+' added products':''].filter(Boolean).join(' · ')
   const note=unpriced?unpriced+' unpriced item'+(unpriced>1?'s':'')+' · incomplete subtotal':x.skipRecipes?'Recipe groceries excluded':money(Math.abs(diff))+(diff<0?' over budget':' left')
-  return {total,keys,unpriced,note,coverage,diff,market,local,cap}
+  const costLabel=unpriced?'Known subtotal':route.use?'Store plan · weekly estimate':route.complete&&route.total!==total.packages?'Original packages · weekly estimate':'Est. weekly checkout'
+  return {total,keys,unpriced,note,coverage,diff,market,local,cap,route,costLabel}
  }
  function detail(w,x,t,i){
   const daily=totals(w.days[i],x,extras(i)),work=session(w,t,i)
@@ -244,12 +246,12 @@ const PaceWeek=(()=>{
  }
  function overview(w,x,t,showList=true){
   return withPrices(x,()=>{
-   const {total:z,keys,coverage,unpriced,note,cap,diff}=calculate(w,x),count=frequency(w)
+   const {total:z,keys,coverage,unpriced,note,cap,diff,route,costLabel}=calculate(w,x),count=frequency(w)
    const actual=w.days.map((day,i)=>totals(day,x,extras(i)).facts)
    const short=actual.filter(([c,pr])=>pr<x.protein||Math.abs(c-x.cal)>x.cal*.05).length
    const row=(k,v)=>'<div class="wk-row"><span>'+k+'</span><b>'+v+'</b></div>'
    return `<div class="wk-review"><div class="wk-price">
-    <span>${unpriced?'Known subtotal':'Estimated weekly checkout'}</span>
+    <span>${costLabel}</span>
     <strong>${money(z.checkout)}${unpriced?'+':''} <small>of ${money(cap)}</small></strong>
     <p class="${unpriced||diff<0||x.skipRecipes?'wk-alert':''}">${note}</p>
     <div>${money(z.packages)} groceries · ${money(z.orders)} orders${x.fee||z.additions?' · '+money(x.fee+z.additions)+' fees & extras':''}</div></div>
@@ -257,30 +259,32 @@ const PaceWeek=(()=>{
     ${coverage?'<p class="wk-source">'+safeLabel(coverage)+'</p>':''}
     ${x.basis==='portion'?row('Food eaten this week',money(z.portion)+(z.portionMissing?'+':z.portion>cap?' · over budget':'')):''}
     ${x.checkoutCap&&z.checkout>x.checkoutCap?'<p class="wk-alert">Above the separate checkout limit of '+money(x.checkoutCap)+'.</p>':''}
-    ${showList?`<details class="wk-day wk-list"><summary><b>Groceries for the week</b><span>${money(z.packages)}${z.unpriced?'+':''}</span><small>${keys.length} ingredients · whole packages · pantry excluded</small></summary>
+    ${showList&&!route.use?`<details class="wk-day wk-list"><summary><b>Groceries for the week</b><span>${money(z.packages)}${z.unpriced?'+':''}</span><small>${keys.length} ingredients · whole packages · pantry excluded</small></summary>
      ${keys.map(k=>{
       const n=Math.ceil(z.basket[k]/PP.packYield(k,x)),g=goods[k]
       const origin=x.prices[k]!=null?'Your price':x.packageChoices?.[k]?'Selected pack':PP.noPrice(k,x)?'Missing':g.shop||g.retail&&x.groceryMode!=='web'?'Store listing':'Estimate'
       return row(n+' × '+clean(g[0])+'<small>'+clean(x.packageChoices?.[k]?purchaseName(k):g[1])+' · '+origin+'</small>',PP.noPrice(k,x)?'Unpriced':money(n*price(k,x)))
      }).join('')}
      ${Object.keys(x.buy||{}).length?row('Added products',money(x.buyCost||0)+(x.buyMissing?'+':'')):''}</details>`:''}
+    ${showList?PaceStores.preview(route):''}
     <p class="wk-avg"><b>${z.rows.length} meals · ${count} workout${count===1?'':'s'}</b><br>Daily average · ${Math.round(z.facts[0]/7)} kcal · ${Math.round(z.facts[1]/7)} g protein</p>
     ${short?'<p class="wk-source">'+short+' day'+(short>1?'s':'')+' below the protein target or outside 5% of the calorie target. Check portions below.</p>':''}
     ${w.days.map((_,i)=>detail(w,x,t,i)).join('')}</div>`
   })
  }
- function bar(workout=false){
+ function bar(workout=false,offer){
   if(!current)return ''
-  const w=current,{total:z,coverage,unpriced,note,diff,cap}=calculate(w,p)
+  const w=current,{total:z,coverage,unpriced,note,diff,cap,route,costLabel}=calculate(w,p,offer)
   const count=frequency(w)
   return `<section class="wk-board" aria-label="Week planner">
    <div class="wk-head"><div><span class="wk-kicker">${date(w,0,{month:'short',day:'numeric'})} – ${date(w,6,{month:'short',day:'numeric'})} · ${w.days.flat().length} meals · ${count} workout${count===1?'':'s'}</span>
     <h2>${workout?label(w,training,w.index):money(z.checkout)+(unpriced?'+':'')+' <small>of '+money(cap)+'</small>'}</h2>
-    <span class="wk-caption ${!workout&&(unpriced||diff<0)?'wk-alert':''}">${workout?title()+' · '+(rest()?'No session scheduled':trainingTime(training)):(unpriced?'Weekly checkout':'Est. weekly checkout')+' · '+note}</span></div>
-    <div class="wk-actions">${btn('weekView','Full week','btn')}${workout?btn('weekSchedule','Edit days','btn'):btn('cart',ic('bag',17)+'Grocery list','btn')}</div></div>
+    <span class="wk-caption ${!workout&&(unpriced||diff<0)?'wk-alert':''}">${workout?title()+' · '+(rest()?'No session scheduled':trainingTime(training)):costLabel+' · '+note}</span></div>
+    <div class="wk-actions">${btn('weekView','Full week','btn')}${workout?btn('weekSchedule','Edit days','btn'):btn(route.use?'splitWalk':'cart',ic('bag',17)+(route.use?'Shop by store':'Grocery list'),'btn')}</div></div>
     <div class="wk-tabs">${w.days.map((_,i)=>`<button data-week-day="${i}" aria-pressed="${i===w.index}"><span>${date(w,i,{weekday:'short'})}</span> <b><span class="sr">${date(w,i,{month:'long'})} </span>${date(w,i,{day:'numeric'})}</b> <small>${w.phases[i]!=null?ic('Workouts',15):'–'} <span>${label(w,training,i)}</span></small></button>`).join('')}</div>
     <div class="wk-bottom"><span>${workout?count+' sessions · '+(7-count)+' unscheduled days':coverage?safeLabel(coverage):'No grocery items to buy'}</span>
     ${workout?btn('weekView','View all exercises','textbtn'):btn('compare','Compare stores '+ic('next',15),'textbtn')}</div>
+   ${workout?'':PaceStores.panel(route)}
    </section>`
  }
  function daySummary(t){
@@ -295,22 +299,23 @@ const PaceWeek=(()=>{
   if(!current)return
   const w=current,i=w.index,days=w.days.slice(),prior=days[i]
   const id=arr=>arr.map(([k])=>k).sort().join(',')
-  const before=basket().checkout
+  const reprice=PaceStores.calculator(p,current.trip)
+  const before=reprice(basket()).checkout
   const available=candidates(p).filter(a=>!different||id(a.rows)!==id(prior))
   const ranked=available.map(a=>{
    days[i]=a.rows
-   const z=totals(days.flat(),p,PP.extras),over=Math.max(0,z.checkout-budget(p))
+   const z=reprice(totals(days.flat(),p,PP.extras)),over=Math.max(0,z.checkout-budget(p))
    const repeats=days.filter((d,j)=>j!==i&&id(d)===id(a.rows)).length
-   return {rows:a.rows,z,score:a.score+.2*repeats+.002*over+(z.unpriced?100:0)}
+   return {rows:a.rows,z,score:a.score+.2*repeats+.002*over+(z.unpriced||z.storeFallback?100:0)}
   }).filter(a=>!different||a.z.checkout<=Math.max(before,budget(p)))
   ranked.sort((a,b)=>a.score-b.score)
   if(!ranked.length){toast('No other mix fits your week. Try a swap or edit preferences.');return}
   plan=ranked[0].rows;update('Updated '+title()+' and your weekly grocery list')
  }
  function shopLink(){
-  const z=basket()
-  return `<div class="panel wk-shop-link"><div><b>Weekly grocery list · ${money(z.packages)}${z.unpriced?'+':''}</b><p>${selectionLabel()} · pantry excluded</p></div>
-   ${btn('cart','Edit prices & pantry','btn subtle')}${btn('weekShop',ic('bag',17)+'Checklist','btn dark')}</div>`
+  const raw=basket(),route=PaceStores.forWeek(raw),z=PaceStores.display(raw,route)
+  return `<div class="panel wk-shop-link"><div><b>Weekly grocery list · ${money(z.packages)}${z.unpriced?'+':''}</b><p>${route.use?PaceStores.branchNames(route):selectionLabel()} · pantry excluded</p></div>
+   ${btn('cart','Edit prices & pantry','btn subtle')}${btn('weekShop',ic('bag',17)+'Checklist','btn dark')}</div>${PaceStores.panel(route,'shop')}`
  }
  // Store progress separately from pantry exclusions. A package change or
  // store change makes an old checkmark inapplicable to that line.
@@ -329,6 +334,7 @@ const PaceWeek=(()=>{
  }
  function shopping(){
   if(!current)return
+  if(current.trip&&PaceStores.forWeek(basket()).use){PaceStores.open(current.trip.max,true);return}
   const rows=shoppingRows(),z=basket(),picked=current.picked||[]
   const amount=o=>o.cost==null?'Unpriced':money(o.cost)
   const done=rows.filter(o=>picked.includes(o.key)).length
@@ -337,6 +343,7 @@ const PaceWeek=(()=>{
     <strong>${money(z.packages)}${z.unpriced?'+':''}</strong>
     <p>${selectionLabel()}</p>
     <div>${z.unpriced?'Some prices are missing. ':''}${money(z.checkout)}${z.missing||z.unpriced?'+':''} including orders and fees · ${money(budget(p))} budget</div></div>
+   ${PaceStores.link(PaceStores.forWeek(z))}
    <p>Check off what you pick up. Prices stay in your budget. Edit the pantry to remove items you already own.</p>
    <div class="wk-check-head"><b id="wk-progress" role="status">${done} of ${rows.length} picked up</b>${btn('cart','Edit list','textbtn')}</div>
    ${rows.map((o,i)=>`<label><input type="checkbox" data-grocery="${i}" ${picked.includes(o.key)?'checked':''}>
@@ -391,7 +398,7 @@ const PaceWeek=(()=>{
   if(!checkTraining(w,training)){toast('Choose equipment for both sessions in Workouts first.');return}
   install(w);Journal.persist();update('Training days updated')
  })
- return {active,budget,all,basket,extras,localDate,start,frequency,trainingCount,schedule,session,checkTraining,create,withPrices,
+ return {active,budget,all,basket,trip:()=>current?.trip,setTrip:value=>{if(current)current.trip=value},extras,localDate,start,frequency,trainingCount,schedule,session,checkTraining,create,withPrices,
   restore,restoreChecks,progress,clearChecks,align,install,sync,snapshot,record,replaceArea,overview,bar,daySummary,workoutName,
   title,rest,restView,advance,show,editDays,refit,shopLink,shopping,index:()=>current?.index||0}
 })()
