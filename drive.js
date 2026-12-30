@@ -85,7 +85,7 @@ const PaceDrive=(()=>{
  }
  // Online matrices are opt-in, scoped to this tab and discarded on location changes.
  const web=new Map(),attempts=new Map()
- let nextCheck=0,epoch=0,job=null
+ let nextCheck=0,nextFull=0,epoch=0,job=null
  function checkMatrix(json,points){
   const ok=arr=>Array.isArray(arr)&&arr.length===points.length
   if(json?.code!=='Ok'||!ok(json.distances)||!ok(json.durations))return null
@@ -113,12 +113,76 @@ const PaceDrive=(()=>{
   if(matrix?.some(row=>row.some(e=>!Number.isFinite(e.sec))))matrix=null
   return put(routeCache,id,{id,points,source:matrix?'local':'rough',matrix:matrix||points.map(a=>points.map(b=>air(a,b)))},6)
  }
- async function lookup(net,generation){
-  const points=net.points.map(([a,b],i)=>[+a.toFixed(i?5:3),+b.toFixed(i?5:3)])
-  const result=await PaceRoads.traffic(points).catch(()=>null)
+ // Shortlist complete trips using local costs. Keep drive times tied to a
+ // specific sequence, including the return. A 2nd leg may depart later than
+ // the same leg on another trip, so never splice live legs into a matrix.
+ const tours=new Map()
+ const rounded=(p,i)=>p.map(n=>+n.toFixed(i?5:3))
+ const fresh=id=>tours.get(id)?.expires>Date.now()?tours.get(id):null
+ const tripPoints=(net,r)=>[0,...r.order].map((j,i)=>rounded(net.points[j],i))
+ const pathId=points=>points.map(p=>p.join(',')).join('|')
+ function reversed(r){
+  return r?.order.length>1?{...r,order:r.order.slice().reverse(),groups:r.groups.slice().reverse()}:null
+ }
+ function quick(net,options,s){
+  const trips=new Map()
+  for(const r of options){
+   if(!r||trips.size===4)continue
+   const ps=tripPoints(net,r),id=pathId(ps)
+   if(!trips.has(id))trips.set(id,{ps,r})
+  }
+  const targets=[...trips].map(([id,{ps}])=>({id,ps}))
+  const basis={...net,targets}
+  if(!targets.length||!targets.every(v=>fresh(v.id)))return {net:basis}
+  const stamp=Math.min(...targets.map(v=>tours.get(v.id).checked))
+  const scored=[...trips].map(([id,{r}])=>{
+   const legs=tours.get(id).legs
+   const mi=legs.reduce((a,b)=>a+b.mi,0),sec=legs.reduce((a,b)=>a+b.sec,0)
+   const trip={...r,...quote(mi,sec,r.order.length,s),legs}
+   trip.minutes=sec/60+trip.extra
+   return Number.isFinite(r.total)?priced(trip,r.total):trip
+  })
+  return {net:{...basis,source:'tomtom',kind:'routes',checked:stamp,expires:stamp+300000,finalists:trips.size},scored}
+ }
+ function readLegs(path,rows){
+  if(!Array.isArray(rows)||rows.length!==path.length)return null
+  const legs=[]
+  for(const [i,row] of rows.entries()){
+   if(!Array.isArray(row)||row.length!==3)return null
+   const [m,sec,delay]=row
+   if(!Number.isFinite(m)||!Number.isFinite(sec)||m<0||m>1500000||sec<0||sec>86400||
+    (distance(path[i],path[(i+1)%path.length])>.35&&(m<1||sec<=0)))return null
+   legs.push({...make(m,sec),delay:Number.isFinite(delay)&&delay>=0&&delay<=sec?delay:null})
+  }
+  return legs
+ }
+ function saveTours(result,targets){
+  if(result?.code!=='Ok'||result.source!=='tomtom'||result.kind!=='routes'||!Number.isFinite(result.checked)||
+     Date.now()-result.checked>=300000||result.checked>Date.now()+30000||
+     !Array.isArray(result.tours)||result.tours.length!==targets.length)return false
+  const parts=targets.map(({ps},i)=>readLegs(ps,result.tours[i]))
+  if(parts.some(x=>!x))return false
+  const checked=Math.min(result.checked,Date.now())
+  for(const [i,{id}] of targets.entries())put(tours,id,{legs:parts[i],checked,expires:checked+300000},64)
+  return true
+ }
+ async function lookup(net,generation,full){
+  const points=net.points.map(rounded)
+  const need=(net.targets||[]).filter(t=>!fresh(t.id))
+  if(!full&&!need.length)return net
+  const result=await PaceRoads.traffic(full?points:{tours:need.map(t=>t.ps)}).catch(()=>null)
   if(generation!==epoch)throw Error('changed')
-  const traffic=checkMatrix(result,points)
-  if(traffic)return {...net,source:'tomtom',matrix:traffic,checked:result.checked,expires:result.checked+300000}
+  if(full){
+   const traffic=checkMatrix(result,points)
+   if(traffic)return {id:net.id,points:net.points,source:'tomtom',kind:'matrix',matrix:traffic,checked:result.checked,expires:result.checked+300000}
+   // A failed optional upgrade must not replace a fresh shortlist.
+   if(net.kind==='routes'&&net.expires>Date.now())throw Error('unavailable')
+  }else if(saveTours(result,need)){
+   // Never cache the incomplete local matrix as a live one. Only the
+   // individually priced, complete trips become eligible for a live label.
+   if(web.get(net.id)?.source==='osrm')web.delete(net.id)
+   return {id:net.id,kind:'routes'}
+  }
   const coords=points.map(([a,b])=>b+','+a).join(';')
   const res=await fetch('https://routing.openstreetmap.de/routed-car/table/v1/driving/'+coords+'?annotations=distance,duration',{
    credentials:'omit',referrerPolicy:'origin',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(16000)
@@ -126,25 +190,30 @@ const PaceDrive=(()=>{
   if(!res.ok)throw Error('service')
   const matrix=checkMatrix(await res.json(),points)
   if(!matrix)throw Error('coverage')
-  return {...net,source:'osrm',matrix,checked:Date.now(),expires:Date.now()+(PaceRoads.available()?300000:3600000)}
+  return {id:net.id,points:net.points,source:'osrm',matrix,checked:Date.now(),expires:Date.now()+(PaceRoads.available()?300000:3600000)}
  }
- async function request(net){
-  if(job?.id===net.id)return job.promise
-  if(net.points.length>13||net.points.length<2||job||Date.now()<nextCheck)throw Error('wait')
+ async function request(net,full=false){
+  if(net.expires>Date.now()&&(!full||net.kind==='matrix'))return net
+  const jobId=full?'matrix:'+net.id:'routes:'+JSON.stringify(net.targets?.map(v=>v.id).sort())
+  if(job?.id===jobId)return job.promise
+  if(!full&&!net.targets?.length)throw Error('no trips')
+  if(net.points.length>13||net.points.length<2||job||Date.now()<(full&&net.kind==='routes'?nextFull:nextCheck))throw Error('wait')
   nextCheck=Date.now()+12000
+  if(full)nextFull=nextCheck
   put(attempts,net.id,Date.now()+60000,12)
   const generation=epoch
-  const pending=lookup(net,generation).then(v=>{
+  const pending=lookup(net,generation,full).then(v=>{
    if(generation!==epoch)throw Error('changed')
    fareCache.clear()
+   if(v.kind==='routes'){attempts.delete(net.id);return v}
    return put(web,v.id,v,5)
   }).finally(()=>{if(job?.promise===pending)job=null})
-  job={id:net.id,promise:pending}
+  job={id:jobId,promise:pending}
   return pending
  }
  function clear(){
   epoch++;routeCache.clear();snapCache.clear();fareCache.clear()
-  attempts.clear();web.clear();job=null;PaceRoute.reset()
+  attempts.clear();web.clear();tours.clear();job=null;PaceRoute.reset()
  }
  const value=(mi,sec,s)=>mi*s.fuel/s.mpg+sec*s.hour/3600
  function quote(mi,sec,count,s){
@@ -234,7 +303,7 @@ const PaceDrive=(()=>{
   if(!base.complete||!point(start)||!shops.length||shops.some(s=>!point(s.r.xy)))return null
   const fuel=PaceRoads.price(prefs,start),s={...settings(prefs),fuel:fuel.value},ids=shops.map((_,i)=>i+1)
   const byId=new Map(shops.map((v,i)=>[v.r.id,i+1]))
-  const net=fixture||network([start,...shops.map(v=>v.r.xy)])
+  let net=fixture||network([start,...shops.map(v=>v.r.xy)])
   const {matrix}=net
   const planIds=base.groups.map(g=>byId.get(g.r.id))
   const limited=ids.length>cap
@@ -274,7 +343,7 @@ const PaceDrive=(()=>{
    const stops=[0,...r.order,0],legs=stops.slice(1).map((end,i)=>matrix[stops[i]][end])
    return {...r,groups,legs,minutes:r.sec/60+r.extra}
   }
-  const selected=arrange(current,base.groups),byCount=[]
+  let selected=arrange(current,base.groups),byCount=[]
   // A subset can contain an unused store. Never bill that trip, or present
   // an unneeded stop as a more expensive alternative.
   rows.sort(rank)
@@ -288,8 +357,41 @@ const PaceDrive=(()=>{
   }
   if(!selected)return null
   if(!byCount[selected.order.length]||rank(selected,byCount[selected.order.length])<0)byCount[selected.order.length]=selected
-  const ranked=byCount.filter(Boolean).sort(rank)
-  const best=ranked[0],one=byCount[1]||null
+  let ranked=byCount.filter(Boolean).sort(rank)
+  // Keep a comparable one-stop baseline plus the strongest split, an
+  // alternative store count and a competitive order for the same stops.
+  if(!fixture&&net.source!=='tomtom'&&net.points.length<=13){
+   const split=ranked.find(r=>r.order.length>1)
+   const wish=[ranked[0],byCount[1],split,byCount[2]]
+   if(base.max===0||base.max===-1)wish.push(selected)
+   else wish.push(ranked.find(r=>r.order.length<=base.max)||selected)
+   // Prefer a competitive alternative branch over retracing the same
+   // roads. Use a reversed trip if no different branch is close on cost.
+   if(split){
+    const alt=rows.find(r=>r.order.length===split.order.length&&r.effective<=split.effective+100&&r.order.some(id=>!split.order.includes(id)))
+    if(alt){
+     const cand=allocate(needs,alt.order.slice().sort((a,b)=>a-b).map(i=>shops[i-1]))
+     if(!cand.missing.length&&cand.total===alt.total)wish.push(arrange(alt,cand.groups))
+    }
+   }
+   wish.push(reversed(split),...ranked)
+   // One-store-only baskets still deserve a second complete quote.
+   if(!split){
+    for(const r of rows.filter(r=>r.order.length===1).slice(1,4)){
+     const cand=allocate(needs,[shops[r.order[0]-1]])
+     if(!cand.missing.length)wish.push(arrange(r,cand.groups))
+    }
+   }
+   const check=quick(net,wish,s)
+   net=check.net
+   if(check.scored){
+    const pricedTrips=check.scored.sort(rank)
+    const chosen=pricedTrips.find(r=>r.order.length===selected.order.length&&r.order.every(i=>selected.order.includes(i)))
+    selected=chosen||pricedTrips[0]
+    ranked=pricedTrips.filter((r,i,rows)=>rows.findIndex(x=>x.order.length===r.order.length)===i)
+   }
+  }
+  const best=ranked[0],one=ranked.find(r=>r.order.length===1)||null
   const multi=ranked.find(v=>v.order.length>1)
   const fewer=ranked.find(v=>v.order.length<best.order.length)
   return {net,s,fuel,limited,selected,best,one,multi,fewer,ranked}
@@ -349,8 +451,8 @@ const PaceDrive=(()=>{
    ${alt?'<p><b>Other route</b> · '+names(alt)+' · '+alt.groups.map(g=>textClean(g.r.addr)).join(' / ')+'</p>':''}
    ${one&&r.minutes>one.minutes+.5&&one.cash>r.cash?'<p>The time you add pays off below <b>'+fmt(Math.round((one.cash-r.cash)*60/(r.minutes-one.minutes)))+'/hour</b>.</p>':''}
    <p>Including time adds ${fmt(Math.round(s.hour*100))}/hour for the drive and ${s.stop} minutes of parking and checkout per extra store. Shared shopping time cancels out. Your weekly food budget excludes travel.</p>
-   <p>Best trip compares groceries, fuel and time across ${d.net.points.length-1} priced locations. ${d.limited?'The search includes all single stores, a shortlist of ten for splits and the grocery plan. Larger routes use a nearest-stop estimate.':'Every store combination and stop order is considered.'} Traffic, closures, tolls and other trip costs can change the result.</p>
-   <p>${d.net.source==='rough'?'Rough estimate using 1.3 × straight-line distance at 25 mph. It can miss barriers and actual road turns.':d.net.source==='local'?'Bloomington street snapshot · '+PACE_ROADS.day+'. Typical speeds are estimated by road type. Short links to roads are estimated. Turn restrictions may be missing.':d.net.source==='tomtom'?'TomTom travel times already include traffic for departure now. Conditions can change between stops.':'OSRM estimates use typical driving times for each direction. No live traffic.'}</p>
+   <p>Best trip compares groceries, fuel and time across ${d.net.points.length-1} priced locations. ${d.limited?'The search includes all single stores, a shortlist of ten for splits and the grocery plan. Larger routes use a nearest-stop estimate.':'Every store combination and stop order is considered.'} ${d.net.kind==='routes'?'Pace ranks the initial options on this device and compares only the leading routes with live traffic. A different route may be faster. ':''}Traffic, closures and tolls can change the result.</p>
+   <p>${d.net.source==='rough'?'Rough estimate using 1.3 × straight-line distance at 25 mph. It can miss barriers and actual road turns.':d.net.source==='local'?'Bloomington street snapshot · '+PACE_ROADS.day+'. Typical speeds are estimated by road type. Short links to roads are estimated. Turn restrictions may be missing.':d.net.source==='tomtom'?'TomTom travel times already include traffic. Conditions can change between stops.':'OSRM estimates use typical driving times for each direction. No live traffic.'}</p>
    ${['rough','tomtom'].includes(d.net.source)?'':'<p>'+credit+'</p>'}</details>`
  }
  function timing(d,r){
@@ -358,7 +460,7 @@ const PaceDrive=(()=>{
    if(d.net.expires<=Date.now())return 'Traffic check expired · refresh to update'
    const delay=r.legs.every(e=>e.delay!==null)?r.legs.reduce((a,b)=>a+b.delay,0):null
    const clock=new Date(d.net.checked).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})
-   return 'Live traffic at '+clock+(delay==null?' · delays included':delay?' · includes '+mins(delay/60)+' of delay':' · no delay reported')
+   return 'Live traffic at '+clock+(d.net.kind==='routes'?' · '+d.net.finalists+(d.net.finalists===1?' route checked':' routes checked'):' · all pairs')+(delay==null?' · delays included':delay?' · includes '+mins(delay/60)+' of delay':' · no delay reported')
   }
   return (d.net.source==='rough'?'Rough estimate':'Standard road times')+' · '+(PaceRoads.available()?'live traffic unavailable for this estimate':'no live traffic')
  }
@@ -375,9 +477,12 @@ const PaceDrive=(()=>{
  }
  function onlineOffer(d,max){
   if(d.net.points.length>13)return '<p class="dr-small">Reduce the radius to 12 priced stores or fewer to check road routes.</p>'
-  const active=!!d.net.checked
-  return `<details class="dr-detail"><summary>${active?'Refresh road times':'Check roads online'}</summary><p>${PaceRoads.disclosure()}</p>
-   ${btn('driveLookup:'+max,'Share rounded start & check roads','btn subtle wide')}<p role="status"></p>
+  const active=!!d.net.checked,all=d.net.kind==='matrix',n=d.net.points.length
+  const caption=active?'Road check details':'Check roads online'
+  const intro=active?(all?'Live traffic covers every store pair for five minutes.':d.net.source==='tomtom'?'Pace checks up to four leading trips after ranking routes on your device. Identical trips reuse live times for five minutes in this tab.':'Standard road times are shown while live traffic is unavailable.'):'Pace ranks trips locally, then checks live traffic for up to four leading routes. This keeps comparisons within the free allowance.'
+  return `<details class="dr-detail"><summary>${caption}</summary><p>${intro}</p><p>${PaceRoads.disclosure()}</p>
+   ${btn('driveLookup:'+max,active?'Check latest available times':'Share rounded start & check roads','btn subtle wide')}<p role="status"></p>
+   ${!all&&PaceRoads.available()?'<details class="rd-all"><summary>Check every store pair</summary><p>Get live times between all '+(n-1)+' priced stores and your start. Uses '+(n*Math.min(n,5))+' transactions from a separate free monthly allowance, only when you ask.</p>'+btn('driveMatrix:'+max,'Check all pairs once','btn subtle wide')+'<p role="status"></p></details>':''}
    ${PaceRoads.consent(p.autoRoads===true)}</details>`
  }
  function navigate(r,d,mode){
@@ -426,13 +531,13 @@ const PaceDrive=(()=>{
   if(pick)PaceRoute.show()
   else PaceStores.open(-1)
  }
- async function checkRoads(button,max){
+ async function checkRoads(button,max,full=false){
   const status=button.nextElementSibling
   const a=PaceStores.priceList(PaceWeek.basket(),p,max)
   if(!a.drive){PaceStores.open(max);return}
-  button.disabled=true;status.textContent='Checking driving distances for this round trip…'
+  button.disabled=true;status.textContent=full?'Checking travel times for every store pair…':'Checking traffic for the leading routes…'
   try{
-   const net=await request(a.drive.net)
+   const net=await request(a.drive.net,full)
    if(!button.isConnected||!dialog.open)return
    if(net.id!==PaceStores.priceList(PaceWeek.basket(),p,max).drive?.net.id)throw Error('changed')
    render();PaceStores.open(-1)
@@ -440,7 +545,7 @@ const PaceDrive=(()=>{
    if(button.isConnected)status.textContent=e.message==='wait'?'Please wait a few seconds before checking again.':'Road check unavailable. Your previous estimate is still shown. Check the route in Maps.'
   }finally{button.disabled=false}
  }
- // One lookup per fresh matrix, only on a visible weekly plan. Never poll,
+ // One lookup per fresh comparison, only on a visible weekly plan. Never poll,
  // initiate a request for a draft, or change a checklist while someone shops.
  let queued=false
  function schedule(){
@@ -508,7 +613,7 @@ const PaceDrive=(()=>{
   const a=x.split(',').map(Number)
   update({...Object.fromEntries(Object.keys(defaults).map((k,i)=>[k,a[i]])),autoFuel:!!a[4]})
  }
- return {request,schedule,chatRoute,form,timing,method,navigate,credits,milesText,mins,fmt,shopName,optimize,settings,card,hint,advice,verdict,asks,trial,trialButton,submitSettings,applyTrial,update,check:checkRoads,clear,loops,checkMatrix,network,rank}
+ return {request,quick,quote,schedule,chatRoute,form,timing,method,navigate,credits,milesText,mins,fmt,shopName,optimize,settings,card,hint,advice,verdict,asks,trial,trialButton,submitSettings,applyTrial,update,check:checkRoads,clear,loops,checkMatrix,network,rank}
 })()
 
 // Any nearby grocery outlet can be a stop. Complete local prices are needed
@@ -561,17 +666,27 @@ const PaceRoute=(()=>{
  function data(){
   const fuel=PaceRoads.price(p.drive,spot.xy)
   const s={...D.settings(p.drive),fuel:fuel.value}
-  const net=D.network([spot.xy,...chosen.map(r=>r.xy)])
+  let net=D.network([spot.xy,...chosen.map(r=>r.xy)])
   if(!chosen.length)return {s,net,fuel}
-  const t=D.loops(net.matrix,chosen.map((_,i)=>i+1),s).at(-1)
-  const all=[0,...t.order,0]
-  const legs=all.slice(1).map((j,i)=>net.matrix[all[i]][j])
-  const groups=t.order.map(i=>({r:chosen[i-1]}))
-  const r={...t,legs,groups}
-  const before=[0,...chosen.map((_,i)=>i+1),0]
-  const edges=before.slice(1).map((j,i)=>net.matrix[before[i]][j])
-  const diff=edges.reduce((a,b)=>a+b.mi*s.fuel/s.mpg+b.sec*s.hour/3600,0)-(r.mi*s.fuel/s.mpg+r.sec*s.hour/3600)
-  return {s,net,fuel,r,saved:Math.round(diff*100)}
+  const ids=chosen.map((_,i)=>i+1),t=D.loops(net.matrix,ids,s).at(-1)
+  const arrange=order=>{
+   const all=[0,...order,0]
+   const legs=all.slice(1).map((j,i)=>net.matrix[all[i]][j])
+   const groups=order.map(i=>({r:chosen[i-1]}))
+   return {order,groups,legs,...D.quote(legs.reduce((a,b)=>a+b.mi,0),legs.reduce((a,b)=>a+b.sec,0),order.length,s)}
+  }
+  let r=arrange(t.order),before=arrange(ids)
+  if(net.source!=='tomtom'){
+   const alt=t.order.slice()
+   if(alt.length>2)[alt[0],alt[1]]=[alt[1],alt[0]]
+   const check=D.quick(net,[before,r,arrange(t.order.slice().reverse()),arrange(alt),arrange(alt.slice().reverse())],s)
+   net=check.net
+   if(check.scored){
+    before=check.scored[0]
+    r=check.scored.sort((a,b)=>a.cost-b.cost||a.sec-b.sec||a.mi-b.mi)[0]
+   }
+  }
+  return {s,net,fuel,r,saved:Math.max(0,before.cost-r.cost)}
  }
  function result(d){
   const {r,s}=d
@@ -582,7 +697,7 @@ const PaceRoute=(()=>{
    <p class="dr-path">${ic('pin',16)}<b>${r.groups.map(D.shopName).join(' → ')} → back</b></p>
    <div class="dr-metrics"><span><b>${D.fmt(r.gas)}</b>gas</span><span><b>${D.milesText(r.mi)}</b>round trip</span><span><b>${D.mins(r.sec/60)}</b>driving</span></div>
    <p class="rd-time">${D.timing(d,r)}</p>
-   <p>${D.fmt(r.cost)} including time at $${s.hour}/hr${r.extra?' and '+r.extra+' min for extra stops':''}. ${chosen.length>1?'Every stop order checked. ':''}Groceries excluded.</p>
+   <p>${D.fmt(r.cost)} including time at $${s.hour}/hr${r.extra?' and '+r.extra+' min for extra stops':''}. ${chosen.length>1?(d.net.kind==='routes'?'Pace checked live times for up to four stop orders, including your original selection. ':'Stop orders ranked on this device. '):''}Groceries excluded.</p>
    </div>${D.navigate(r,d,true)}${D.credits(d)}</section>`
  }
  async function planTrip(){
@@ -592,7 +707,7 @@ const PaceRoute=(()=>{
   const {net}=data()
   let note=''
   try{
-   if(!net.checked||net.expires-Date.now()<240000)await D.request(net)
+   if(!net.checked)await D.request(net)
   }catch(e){note=e.message==='wait'?'Wait a few seconds to check again. ':'Online roads unavailable. Check directions in Maps. '}
   if(ticket!==seq||!status.isConnected)return
   const d=data()

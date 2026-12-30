@@ -95,16 +95,23 @@ const PaceRoads=(()=>{
   })()
   try{await pending}finally{pending=null}
  }
+ const retry={routes:0,matrix:0}
  async function traffic(points){
+  const kind=Array.isArray(points)?'matrix':'routes'
+  if(retry[kind]>Date.now())return null
   await refresh()
   if(!live&&ready)return null
   const r=await fetch(api+'traffic',{method:'POST',credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store',redirect:'error',
    headers:{'Content-Type':'application/json'},body:JSON.stringify(points),signal:AbortSignal.timeout(15500)})
-  if(!r.ok)return null
+  if(!r.ok){
+   if(r.status===429)retry[kind]=Date.now()+60000
+   else if(r.status===503&&(await r.json().catch(()=>null))?.error==='limit')retry[kind]=Date.now()+300000
+   return null
+  }
   const data=await r.json()
   return data.source==='tomtom'&&Number.isFinite(data.checked)&&Math.abs(data.checked-Date.now())<300000?data:null
  }
- const disclosure=()=> 'Online routing sends a start rounded to 3 decimals and store coordinates to Cloudflare and TomTom for traffic when available, or to '+ext('https://routing.openstreetmap.de/about.html','FOSSGIS (OSRM)')+' for standard road times. These services may log requests and IP addresses. Your grocery list and budget stay here.'
- const consent=on=>'<div class="rd-consent">'+check('autoRoads','yes','Automatically check weekly routes online',on)+'<small>'+disclosure()+' When on, checks run for your weekly store plan in this tab. Turn off in Route planner.</small></div>'
+ const disclosure=()=> 'Online routing sends a start rounded to 3 decimals and store coordinates for the routes being checked to Cloudflare and TomTom for traffic when available, or to '+ext('https://routing.openstreetmap.de/about.html','FOSSGIS (OSRM)')+' for standard road times. These services may log requests and IP addresses. Your grocery list and budget stay here.'
+ const consent=on=>'<div class="rd-consent">'+check('autoRoads','yes','Automatically check weekly routes online',on)+'<small>'+disclosure()+' When on, Pace checks up to four leading trips for your weekly plan and reuses results in this tab for five minutes. Turn off in Route planner.</small></div>'
  return {price,dollars,summary,line,refresh,traffic,locate,disclosure,consent,available:()=>live}
 })()
