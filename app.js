@@ -323,7 +323,7 @@ function mealRow(r,j){
  <button class="swap" data-do="swap:${j}" aria-label="Swap ${label.toLowerCase()}" title="Swap ${label}">${ic('swap',18)}<span>Swap</span></button></article>`
 }
 function menu(){
- if(!plan.length)return heading('No matching meals','This area has no match for all of your eating occasions.',btn('coach','Plan with Pace','btn coach-cta')+btn('prefs','Change preferences','btn dark'))+'<p>Try a different number of meals or choose another location. Your ingredient filters are still active.</p>'+menuShortcut()
+ if(!plan.length)return heading('No matching meals','This area has no match for all of your eating occasions.',btn('coach','Ask Pace AI','btn coach-cta')+btn('prefs','Change preferences','btn dark'))+'<p>Try a different number of meals or choose another location. Your ingredient filters are still active.</p>'+menuShortcut()
  const t=totals(plan,p),[cal,protein,carbs,fat]=t.facts, n=Object.keys(t.basket).filter(k=>!p.pantry.includes(k)).length+shoppingEntries().length
  const checks=[]
  if(t.rows.some(r=>r.m.preference))checks.push('New protein recipes use estimated package prices unless you enter a price. Check each ingredient for its label.')
@@ -341,7 +341,7 @@ function menu(){
  if(protein<p.protein)checks.push((p.protein-protein)+' g short of your protein goal.')
  if(spot&&t.rows.filter(r=>r.m.brand).length<(p.style==='mix'?1:p.style==='out'?2:0))checks.push('Fewer restaurant meals fit your choices.')
  if(p.favorite!=='Any'&&p.style!=='home'&&!t.rows.some(r=>r.m.brand===p.favorite))checks.push(p.favorite+' is missing from this plan.')
- return heading('Your daily plan',(spot?'Planning for '+city():'Choose a location for nearby prices')+' · '+(p.custom?'Your targets':'Sample targets'),btn('coach',ic('spark',17)+'Plan with Pace','btn coach-cta')+btn('prefs',ic('tune')+(p.custom?'Preferences':'Personalize'),'btn dark'))+
+ return heading('Your daily plan',(spot?'Planning for '+city():'Choose a location for nearby prices')+' · '+(p.custom&&!p.sampleGoals?'Your targets':'Sample targets'),btn('coach',ic('spark',17)+'Ask Pace AI','btn coach-cta')+btn('prefs',ic('tune')+(p.custom?'Preferences':'Personalize'),'btn dark'))+
  summary(t)+(checks.length?`<div class="notice">${ic('info')}<div>${checks.join(' ')}</div></div>`:'')+
  `<div class="layout"><section class="mealset"><div class="between section-title"><h2>Today’s meals</h2>${btn('shuffle',ic('refresh',16)+'New mix','textbtn')}</div>
  <div class="stack">${t.rows.map(mealRow).join('')}</div>
@@ -395,13 +395,7 @@ function prefs(seed,near){
  ${select('goal','Your goal',[['maintain','Maintain weight'],['muscle','Build muscle, maintain weight'],['gain','Gain weight & muscle'],['lose','Lose weight']],p.goal)}
  <p class="fine">Enter your own goals or calculate an estimate below to fill both fields automatically.</p>
  <div class="split">${field('cal','Calories (kcal)',p.cal,1,20000)}${field('protein','Protein (g)',p.protein,1,1000)}</div>
- <details id="calc"><summary>Estimate my calories & protein</summary>
- <p>Optional for adults 19+ who lift regularly. Skip this during pregnancy or breastfeeding, or if you need clinical guidance. Measurements stay in this form and are never saved.</p>
- <div class="split">${select('sex','DRI equation',[['','Select'],['F','Female'],['M','Male']],'')}${field('age','Age (years)','',19,120)}
- ${select('units','Measurement system',[[0,'US · inches / lb'],[1,'Metric · cm / kg']],0)}${select('level','Activity level',[['','Select'],[0,'Inactive'],[1,'Low active'],[2,'Active'],[3,'Very active']],'')}
- ${field('height','Height (inches)','',1,300,.1)}${field('weight','Weight (lb)','',1,1500,.1)}</div>
- ${btn('estimate','Calculate estimate','btn subtle wide')}<p id="result" role="status"></p>
- <p class="fine">${ext(refs.energy,'Health Canada equations')} · ${ext('https://pubmed.ncbi.nlm.nih.gov/28698222/','Protein research')} · 0.7 g/lb is an editable lifting target. Individual needs vary. Check your goals with a dietitian.</p></details>
+ ${estimatorFields()}
  <p class="fine">Targets are planning inputs. A registered dietitian can help you set individual goals. We look for meals within budget that fit your calorie and protein goals. Your preferred number of meals out may vary.</p>
  <p role="alert" class="error"></p>${submit('Build my day')}</form>`)
  $('#calc').querySelectorAll('input').forEach(e=>{e.required=false;e.autocomplete='off'})
@@ -409,8 +403,15 @@ function prefs(seed,near){
  if(p.activity!=null)$('#prefs').elements.level.value=p.activity
  budgetCaption($('#prefs'))
 }
-function estimate(){
- const f=$('#prefs'),d=new FormData(f),a=+d.get('age'),h=+d.get('height'),w=+d.get('weight'),metric=+d.get('units')
+function estimatorFields(){return ` <details id="calc"><summary>Estimate my calories & protein</summary>
+ <p>Optional for adults 19+ who lift regularly. Skip this during pregnancy or breastfeeding, or if you need clinical guidance. Measurements stay in this form and are never saved.</p>
+ <div class="split">${select('sex','DRI equation',[['','Select'],['F','Female'],['M','Male']],'')}${field('age','Age (years)','',19,120)}
+ ${select('units','Measurement system',[[0,'US · inches / lb'],[1,'Metric · cm / kg']],0)}${select('level','Activity level',[['','Select'],[0,'Inactive'],[1,'Low active'],[2,'Active'],[3,'Very active']],'')}
+ ${field('height','Height (inches)','',1,300,.1)}${field('weight','Weight (lb)','',1,1500,.1)}</div>
+ ${btn('estimate','Calculate estimate','btn subtle wide')}<p id="result" role="status"></p>
+ <p class="fine">${ext(refs.energy,'Health Canada equations')} · ${ext('https://pubmed.ncbi.nlm.nih.gov/28698222/','Protein research')} · 0.7 g/lb is an editable lifting target. Individual needs vary. Check your goals with a dietitian.</p></details>`}
+function estimate(f=$('#prefs')){
+ const d=new FormData(f),a=+d.get('age'),h=+d.get('height'),w=+d.get('weight'),metric=+d.get('units')
  const cm=metric?h:h*2.54,kg=metric?w:w*.45359237
  const good=d.get('sex')&&d.get('level')&&a>=19&&a<=120&&Number.isInteger(a)&&cm>=90&&cm<=260&&kg>=25&&kg<=400
  if(!good){f.dataset.estimate='changed';$('#result').textContent='Check equation, adult age, activity level and measurements in the selected units.';return}
@@ -628,9 +629,9 @@ function nearbyZip(row){
  }
  return zipHints.get(id)
 }
-function searchLocation(){
- let q=normalize($('#town').value)
- const out=$('#matches');matches=[];out.innerHTML=''
+function searchLocation(value=$('#town').value,out=$('#matches'),choose=false){
+ let q=normalize(value)
+ matches=[];out.innerHTML=''
  const state=stateNames.find(([s])=>q.length>s.length&&q.endsWith(s))
  if(state)q=q.slice(0,-state[0].length)+state[1]
  if(!ready){out.textContent='Loading the U.S. index…';return}
@@ -645,7 +646,7 @@ function searchLocation(){
   hits.sort((a,b)=>rank(a)-rank(b)||a[0].length-b[0].length||a[1].localeCompare(b[1]))
   matches=hits.slice(0,9).map(r=>({label:clean(r[0])+', '+r[1]+(sameName.has(r[4])?' · near '+nearbyZip(r):''),xy:[r[2]/1e4,r[3]/1e4]}))
  }
- out.innerHTML=matches.map((v,i)=>btn('city:'+i,v.label+ic('next',16),'area')).join('')||'No match. Try a ZIP code or a city with its two-letter state.'
+ out.innerHTML=matches.map((v,i)=>choose?'<button type="button" class="area" data-start="city:'+i+'">'+v.label+ic('next',16)+'</button>':btn('city:'+i,v.label+ic('next',16),'area')).join('')||'No match. Try a ZIP code or a city with its two-letter state.'
 }
 function gps(){
  const out=$('#gpsmsg'),tell=s=>out.textContent=s
@@ -744,7 +745,7 @@ function sources(){
 }
 function privacy(){
  modal('Privacy & reset',`<p>Your plan runs on this device. GitHub Pages receives web requests, including your IP address, when you load this site. The built-in place directory works offline. Barcode photos are decoded in your browser with ZXing. Product searches and Walmart cart imports run on this device. Pasted cart text is never sent to the price service. Confirmed product names, quantities and prices are saved in this browser if saving is on. Search local map sends your location rounded to three decimals and your network address to Overpass only when selected. That map request excludes nutrition and budget inputs. External links open other providers. A Walmart search link includes the selected product name and package. Pasted receipt text stays in this tab. Only a confirmed amount and its date are used as a price. Map searches share the displayed area or destination with Apple Maps or Google Maps. Packaged-food search downloads a static list of labels on first use. Your queries stay in the browser. The GitHub Pages copy uses a menu and price snapshot. Live price checks are available on the Cloudflare app. The two sites store plans separately.</p>
- <p>${saved?'Saving is on.':'Saving is off.'} Saving remembers your shopping list, chosen products, store prices, budget, targets, filters, standard meals, grocery prices, pantry and selected city or ZIP in this browser. Anyone with this browser profile may see them. Precise GPS, body measurements, custom dishes, additional items and workout progress are excluded. The guided questions work on this device. Optional AI chat sends your message, up to two recent exchanges and a short summary of your meal and workout plan to Cloudflare Workers AI when you send. You can inspect the summary before sending. Keep private details out of messages. We keep chat in memory until you close it. The app does not save a chat log. A temporary request limit uses your network address. Workout history has its own saving setting under Workouts.</p>
+ <p>${saved?'Saving is on.':'Saving is off.'} Saving remembers your shopping list, chosen products, store prices, budget, targets, filters, standard meals, grocery prices, pantry and selected city or ZIP in this browser. Anyone with this browser profile may see them. Precise GPS, body measurements, custom dishes, additional items and workout progress are excluded. Pace AI setup keeps location lookups, the optional calculator and quick choices on your device. Only Send to AI shares typed setup text and the step name with Cloudflare Workers AI. On-device setup and guided chat work without the model. Optional AI chat sends your message, up to two recent exchanges and a short summary of your meal and workout plan to Cloudflare Workers AI when you send. You can inspect the summary before sending. Keep private details out of messages. We keep chat in memory until you close it. The app does not save a chat log. A temporary request limit uses your network address. Workout history has its own saving setting under Workouts.</p>
  ${spot?.gps||PP.extras.length||plan.some(([i])=>!!meals[i].custom)?'<p class="notice">GPS sessions, custom meals and extra items stay in this tab. A previously saved plan stays unchanged. Choose a city and built-in dishes to enable saving.</p>':btn('save',saved?'Stop saving and clear saved copy':'Save on this device','btn dark wide')}
  ${btn('reset','Reset plan and delete stored data','btn wide')}`)
 }
@@ -770,12 +771,12 @@ document.addEventListener('click',e=>{
  case 'reload':location.reload();break
  case 'close':dialog.close();break
  case 'expand':localSearch();break
- case 'coach':PaceCoach.open(x==='training');break
+ case 'coach':PaceAI.open(x==='training');break
  case 'log':Journal.log(x);break
  case 'history':Journal.history();break
  case 'prefs':prefs();break
- case 'estimate':estimate();break
- case 'targets':$('#calc').open=false;$('#prefs [name=cal]').focus();break
+ case 'estimate':estimate(b.closest('form'));break
+ case 'targets':$('#calc').open=false;b.closest('form').elements.cal.focus();break
  case 'balance':
   if(plan.some(([i])=>meals[i].custom)&&!confirm('Refit replaces your hand-picked meals. Keep going?'))break
   replan();update('Refitted meals to your budget and targets');break
@@ -968,7 +969,7 @@ document.addEventListener('change',e=>{
 document.addEventListener('submit',e=>{
  e.preventDefault()
  const f=e.target,d=new FormData(f),v=k=>d.get(k),i=+f.dataset.index
- if(f.id==='pace-send'||f.id==='coach-send'||f.id==='worklog')return
+ if(f.id==='pace-onboard'||f.id==='pace-answer'||f.id==='pace-send'||f.id==='coach-send'||f.id==='worklog')return
  if(f.id==='shelf-size'){applySize(f.dataset.key,null);return}
  if(f.id==='importWM'){parseWalmart(f);return}
  if(f.id==='confirmWM'){commitWalmart(f);return}
@@ -1004,7 +1005,7 @@ document.addEventListener('submit',e=>{
   if(!Math.floor(Math.round(+v('budget')*100)/(v('period')==='week'?7:1))){f.querySelector('.error').textContent='Enter at least one cent per day.';return}
   if(v('basis')==='portion'&&!f.elements.checkoutCap.reportValidity())return
   if(f.dataset.coach)PaceCoach.reviewLocation()
-  const next={...p,custom:true,goal:v('goal'),skips:d.getAll('skips'),activity:v('level')!==''?+v('level'):null,likes:d.getAll('likes'),people:+v('people'),budget:Math.round(v('budget')*100),cal:+v('cal'),protein:+v('protein'),style:v('style'),favorite:favorites().includes(v('favorite'))?v('favorite'):'Any',basis:v('basis'),count:+v('count'),diet:v('diet'),veg:v('diet')==='vegetarian',avoid:d.getAll('avoid')}
+  const next={...p,custom:true,sampleGoals:false,goal:v('goal'),skips:d.getAll('skips'),activity:v('level')!==''?+v('level'):null,likes:d.getAll('likes'),people:+v('people'),budget:Math.round(v('budget')*100),cal:+v('cal'),protein:+v('protein'),style:v('style'),favorite:favorites().includes(v('favorite'))?v('favorite'):'Any',basis:v('basis'),count:+v('count'),diet:v('diet'),veg:v('diet')==='vegetarian',avoid:d.getAll('avoid')}
   if(v('basis')==='portion'&&!f.elements.checkoutCap.reportValidity())return
   if(v('checkoutCap')&&v('basis')==='portion')next.checkoutCap=Math.round(100*v('checkoutCap'))
   else delete next.checkoutCap
@@ -1063,6 +1064,7 @@ function resume(){
  }catch{p=defaults();spot=null;saved=false;listLocation();syncPurchases();plan=plans(p)[0]||[]}
 }
 function openLocationLink(){
+ if(location.hash==='#setup')PaceSetup.open()
  if(location.hash==='#pace')PaceAI.open()
  if(location.hash==='#coach')PaceCoach.open()
  if(location.hash==='#workout-chat')PaceCoach.open(true)
@@ -1112,6 +1114,7 @@ function openLocationLink(){
  if(location.hash==='#personalize')prefs()
 }
 async function start(){
+ if(!location.hash||location.hash==='#setup')main.innerHTML='<section class="pace-loading" role="status">'+ic('spark',28)+'<strong>Pace AI</strong><span>Getting your planner ready…</span></section>'
  try{await loadPlaces()}catch{
   $('#location').disabled=true
   toast('Unable to open place data. Try a current version of Chrome, Edge, Safari or Firefox.')
@@ -1119,7 +1122,7 @@ async function start(){
  listLocation();syncPurchases();plan=plans(p)[0]||[];resume();Journal.resume();render()
  window.addEventListener('hashchange',openLocationLink)
  openLocationLink()
- if(!location.hash&&!saved&&!Journal.active())PaceCoach.open()
+ if(!location.hash)PaceSetup.open(saved||Journal.active())
 }
 start().catch(()=>{
  main.innerHTML='<section class="panel"><h1>Some planner files didn’t load</h1><p>Check your connection, then reload Plate &amp; Pace. Your saved plan stays on this device.</p><button class="btn dark" data-do="reload">Reload app</button></section>'

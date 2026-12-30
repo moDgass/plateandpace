@@ -6,6 +6,10 @@ A meal planner that shows what you eat and what you buy. It combines a daily foo
 
 ## Start with a conversation
 
+[Start a new plan with Pace AI](https://plateandpace.pages.dev/#setup) or open the app from its home page. Pick your main goal or describe it in your own words. Choose an area, a daily or weekly budget, meal preferences, nutrition targets, and a training location and schedule. Review the meals, total spending and workout before selecting **Create my plan**. Returning users can resume their saved plan or go through the steps again.
+
+Quick choices, city and ZIP searches, GPS, and the optional nutrition estimator work on the device. Using **Send to AI** during setup shares the typed response and setup step name with Cloudflare. Leave private details out of messages. The directory covers US locations. Nearby choices, prices and gym equipment vary by area.
+
 [Chat with Pace AI](https://plateandpace.pages.dev/#pace) to ask a question, preview a change, refine it in a follow-up, then apply or discard it. Try “Swap lunch for something with more protein and give me a 30-minute home workout.” The planner checks meal options, prices, equipment and exercise limits on your device. The chat shows an undo option after you apply changes.
 
 Sending an AI message shares the text, up to two recent exchanges and a short plan summary with Cloudflare Workers AI. Expand the sharing details to preview the summary. Avoid entering personal or medical details. Closing the chat clears the conversation in the app. The daily AI allowance is shared. The guided option below also works when AI is unavailable.

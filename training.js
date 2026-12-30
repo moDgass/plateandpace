@@ -90,7 +90,7 @@ for(const [key,...variation] of [
  ['core','Bird dog','bird',[],'On all fours, reach one arm and the opposite leg out. Keep hips level. Return and switch sides.']
 ])patterns[key][2].push(variation)
 function eligible(k,t=training){
- const gear=t.kind==='Calisthenics'?[]:t.place==='Gym'?gearFor(t.gym):t.homeGear
+ const gear=t.kind==='Calisthenics'?[]:t.place==='Gym'?(t.gear[t.gym]??gyms[t.gym]?.[6]??[]):t.homeGear
  const options=patterns[k][2].filter(x=>x[2].every(n=>gear.includes(n)))
  const preferred=t.level==='Beginner'?['Wall push-up','Chair squat','Heel slide','Alternating heel tap','Supported split squat']:t.level==='Advanced'?['Reverse lunge','Staggered dumbbell hinge','Push-up','Bird dog']:[]
  return options.sort((a,b)=>Number(preferred.includes(b[0])&&(b[2].length||!options.some(o=>o[2].length)))-Number(preferred.includes(a[0])&&(a[2].length||!options.some(o=>o[2].length))))
@@ -107,7 +107,7 @@ function routineName(t=training){
  return t.kind==='Aerobic'?'Cardio intervals':phases[t.split][t.phase]+(t.kind==='Mixed'?' + cardio':'')
 }
 function routine(t=training){
- const indices=t.place==='Gym'?gearFor(t.gym):[],cardio=indices.find(i=>i<4)
+ const indices=t.place==='Gym'?(t.gear[t.gym]??gyms[t.gym]?.[6]??[]):[],cardio=indices.find(i=>i<4)
  const aerobic={name:machines[cardio]||'Brisk marching',pose:['march','cycle','march','seatedrow'][cardio]||'march',note:'Alternate an easy minute with a slightly brisker minute. Keep a conversational pace.',time:t.kind==='Aerobic'?(t.mins||38)-8:6}
  const warm={name:'Warm up',pose:'walk',note:'Start easy. Practice the first movement with little or no load.',time:5}
  const cool={name:'Cool down',pose:'walk',note:'Walk easily and let your breathing settle.',time:3}
@@ -203,7 +203,7 @@ function workouts(){
  for(const m of lifts)tot[m.group]=(tot[m.group]||0)+m.sets
  const selects=(name,label,vals)=>select(name,label,vals.map(v=>[v,v]),t[name])
  const summaryText=t.effort==='easy'?'Leave 2–3 good reps in reserve.':t.effort==='hard'?'Finish with 1–2 clean reps left.':'Experienced lifters can stop at technical failure on the last set of a marked isolation machine. Keep 1–2 reps in reserve elsewhere.'
- return heading('Your workout','Choose a split, then adapt it to your equipment.',btn('coach:training',ic('spark')+'Workout chat','btn coach-cta')+btn('routinePrefs',ic('tune')+'Customize','btn dark'))+
+ return heading('Your workout','Choose a split, then adapt it to your equipment.',btn('coach:training',ic('spark')+'Ask Pace AI','btn coach-cta')+btn('routinePrefs',ic('tune')+'Customize','btn dark'))+
  Journal.bar()+'<div class="layout workout"><section><div class="session"><span class="eyebrow">'+placeName()+' · '+t.level+' · '+trainingTime(t)+'</span><h2>'+routineName()+'</h2><span>'+(finished?'Session complete':t.done.length+' of '+items.length+' blocks done')+'</span><div class="track"><i style="width:'+t.done.length*100/items.length+'%"></i></div></div>'+
  (lifts.length?'<div class="lifting"><div class="between"><h3>Working sets</h3>'+btn('phase','Next session '+ic('next',15),'textbtn')+'</div><div class="chips">'+Object.entries(tot).map(([k,n])=>'<span>'+k+' · '+n+'</span>').join('')+'</div><p class="fine">Direct sets by primary muscle. Compound lifts also work other muscles. '+summaryText+' Rest long enough to repeat with good form. Reps are per side when applicable.</p></div>':'')+
  items.map((m,i)=>'<article class="exercise liftrow">'+(m.k?'<button type="button" data-do="lift:'+m.k+'" aria-label="See '+m.name+' diagram">'+exerciseArt(m.pose,m.name)+'</button>':exerciseArt(m.pose,m.name))+'<div><label><input type="checkbox" data-exercise="'+i+'" '+(t.done.includes(i)?'checked':'')+'><b>'+m.name+'</b></label><span class="dose">'+(m.k?dose(m)+' · '+m.group:m.time+' minutes')+'</span><small>'+(m.k?m.pattern+' · ':'')+m.note+(m.isolated&&t.effort==='limit'?' Last set only · stop when form would break.':'')+'</small>'+(m.k?Journal.row(m):'')+'</div></article>').join('')+

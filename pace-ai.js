@@ -23,7 +23,7 @@ const PaceAI=(()=>{
   const item=(r,i)=>slots(x)[i]+' '+(r.m.custom?'custom meal':r.m.n.slice(0,55))+' ('+Math.round(r.facts[0])+' kcal, '+Math.round(r.facts[1])+'g protein)'
   return [chat.draft?'Draft for review':'Current plan',chat.only?'Focus on training':'Meals and training',
    'Daily '+money(x.budget)+' for '+(x.basis==='cart'?'full checkout':'portions eaten')+', '+styles[x.style]+', '+x.people+' at home, '+dietLabel(x),
-   goals[x.goal]+', '+(x.custom?'targets ':'sample targets ')+x.cal+' kcal and '+x.protein+'g protein',
+   goals[x.goal]+', '+(x.custom&&!x.sampleGoals?'targets ':'sample targets ')+x.cal+' kcal and '+x.protein+'g protein',
    'Planned '+day.facts[0]+' kcal, '+day.facts[1]+'g protein, '+(unpriced(day,x)?'incomplete prices':money(day.used)+' estimated'),
    ...day.rows.map(item),[t.place,t.level,t.kind,t.split,routineName(t),trainingTime(t),equipment(t)].join(' · '),
    routine(t).filter(m=>m.k).map(m=>m.name+' '+setName(m,t)).join(', ')].filter(Boolean).join('\n').slice(0,1400)
@@ -80,6 +80,7 @@ const PaceAI=(()=>{
   }
   if(e.calories||e.protein){
    if(e.calories&&!explicit(e.calories,message)||e.protein&&!explicit(e.protein,message))fail('Please type the exact daily target you want in digits. I won’t guess your nutrition targets.')
+   x.sampleGoals=false
    if(e.calories)x.cal=e.calories
    if(e.protein)x.protein=e.protein
   }
@@ -239,6 +240,14 @@ const PaceAI=(()=>{
   chat?.controller?.abort()
   if(chat)chat=null
  }
+ async function query({message,current,recent=[],signal,setup=false}){
+  const res=await fetch(location.hostname==='modgass.github.io'?api:'/api/pace',{
+   method:'POST',headers:{'Content-Type':'application/json'},credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',
+   body:JSON.stringify({message,current,recent,...(setup?{setup:true}:{})}),signal
+  })
+  const body=await res.json().catch(()=>({}))
+  return {res,body}
+ }
  function open(only=false){
   if(!available()){PaceCoach.open(only);return}
   stop()
@@ -258,6 +267,7 @@ const PaceAI=(()=>{
      <div class="guide-mark" aria-hidden="true">${ic(only?'Workouts':'Meals',27)}</div>
      <h3>${only?'How do you want to train?':'What would you like to change?'}</h3>
      <p>Ask about your plan or try a change. You’ll see a preview before anything is applied.</p>
+     ${only?'':button('setup',ic('spark',16)+' Build my plan step by step','btn coach-cta setup-reopen')}
      <div class="pace-examples">${chat.examples.map((s,i)=>button('hint:'+i,txt(s),'coach-option')).join('')}</div>
     </div>
     <div id="pace-messages"></div>
@@ -340,11 +350,7 @@ const PaceAI=(()=>{
   $('#pace-result').replaceChildren()
   scrollToTurn();status('Pace is checking your plan…')
   try{
-   const res=await fetch(location.hostname==='modgass.github.io'?api:'/api/pace',{
-    method:'POST',headers:{'Content-Type':'application/json'},credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',
-    body:JSON.stringify({message,current:context(state),recent:c.recent}),signal:ctrl.signal
-   })
-   const body=await res.json().catch(()=>({}))
+   const {res,body}=await query({message,current:context(state),recent:c.recent,signal:ctrl.signal})
    if(c!==chat||!dialog.open||!input.isConnected)return
    if(!res.ok||typeof body.reply!=='string'||!body.reply.trim()||body.reply.length>560||!body.edits){
     const reason=res.status===429?'Pace has reached a free usage or request limit.':res.status===502?'I couldn’t read the AI’s response.':'Pace AI is temporarily unavailable.'
@@ -395,6 +401,7 @@ const PaceAI=(()=>{
   const [action,idx]=b.dataset.pace.split(':')
   if(action==='open'||action==='open-workout'){open(action==='open-workout');return}
   if(!chat||!$('#pace-chat'))return
+  if(action==='setup'){stop();PaceSetup.open();return}
   if(action==='guide'){const only=chat.only;stop();PaceCoach.open(only);return}
   if(action==='meals'||action==='workout'){go(action==='meals'?'Meals':'Workouts');return}
   if(chat.controller)return
@@ -428,5 +435,5 @@ const PaceAI=(()=>{
   dialog.addEventListener('close',()=>{if(!dialog.open)stop()})
   new MutationObserver(()=>{if(chat&&!$('#pace-chat'))stop()}).observe(dialog,{childList:true})
  })
- return {available,open}
+ return {available,open,query}
 })()

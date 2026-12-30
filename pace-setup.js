@@ -1,0 +1,609 @@
+'use strict'
+// A setup conversation has its own draft. Only the last confirmation writes to
+// the live plan. Typed free-form answers are optional. Location is handled here.
+const PaceSetup=(()=>{
+ const steps=['Goal','Location','Budget','Meals','Targets','Training','Review']
+ const goals={muscle:['Build muscle','Workouts','Maintain weight'],maintain:['Maintain weight','leaf','Stay consistent'],lose:['Lose weight','run','Meals & activity'],gain:['Gain weight','bolt','Build strength']}
+ const note=(s,cls='setup-note')=>'<p class="'+cls+'">'+s+'</p>'
+ const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;")
+ const action=(key,name,cls='textbtn')=>'<button type="button" data-start="'+key+'" class="'+cls+'">'+name+'</button>'
+ const next=(label='Continue')=>'<button type="submit" form="pace-onboard" class="btn dark">'+label+ic('arrow',17)+'</button>'
+ const opt=(k,title,values,value)=>select(k,title,values.map(v=>Array.isArray(v)?v:[v,v]),value)
+ const notice=(s)=>note(s,'setup-notice')
+ const selected=(key,items,values)=>items.map(([k,v])=>check(key,k,esc(v),values.includes(k))).join('')
+ const targetNode=()=>$('#pace-onboard')
+ const announce=s=>{const e=$('#setup-live');if(e){e.textContent=s;if(s)e.scrollIntoView({block:'nearest'})}}
+ const intro=(icon,title,body)=>'<div class="setup-intro"><div class="setup-glyph">'+ic(icon,23)+'</div><div><h3>'+title+'</h3>'+note(body)+'</div></div>'
+ const defaultMinutes=[20,30,40,45,60,75,90]
+ const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b)
+ let d
+ function stop(){d?.request?.abort();d=null}
+ function open(returning=false){
+  stop()
+  d={...PaceCoach.seed(),step:returning?-1:0,local:!PaceAI.available(),backToReview:false,locationData:null,
+    useDefaults:!p.custom||!!p.sampleGoals,autoKind:!Journal.active()&&!p.custom,old:p,oldTraining:training,oldPoint:spot,
+    period:'day',amount:p.budget/100,answer:'',trainingChosen:false}
+  d.t.gear={...training.gear}
+  d.baseT={...training,gear:{...training.gear}}
+  d.p.activity=p.activity??null
+  paint()
+ }
+ function changeGoal(goal){
+  if(!Object.hasOwn(goals,goal))return
+  d.p.goal=goal
+  d.seen.add('goal')
+  if(d.autoKind&&!d.seen.has('kind'))d.t.kind=['gain','muscle'].includes(goal)?'Strength':'Mixed'
+ }
+ function setPoint(point){
+  if(point&&spot&&point.gps===spot.gps&&same(point.xy,spot.xy))point=spot
+  if(d.point!==point){
+   d.locationData=null
+   d.t.gym=point===spot?d.baseT.gym:0
+   d.t.gear=point===spot?{...d.baseT.gear}:{}
+   d.p.favorite=point===spot?p.favorite:'Any'
+  }
+  d.point=point;d.found=[]
+ }
+ function stagedPrefs(){
+  const x={...d.p,veg:d.p.diet==='vegetarian',custom:true,sampleGoals:d.useDefaults}
+  if(x.basis==='cart')delete x.checkoutCap
+  if(d.point!==spot){
+   Object.assign(x,{area:-1,shop:0,prices:{},fee:0,productPrices:{},buyCost:0,buyMissing:0})
+   for(const k of ['packageChoices','groceryStore','groceryMode','checkedPrices','ingredientChoices'])delete x[k]
+  }
+  if(!same(x.avoid,p.avoid)||!same(x.skips,p.skips)||PP.dietOf(x)!==PP.dietOf(p)){
+   delete x.packageChoices;delete x.ingredientChoices
+  }
+  return x
+ }
+ // The existing menu index is keyed to a single area. Install a temporary
+ // index for a synchronous calculation and restore every live reference before
+ // handing control back to the browser. No reset, storage or network here.
+ function inArea(x,compute){
+  if(d.point===spot)return compute()
+  const prior={spot,p,places,nearShop,baseMenuCount,goods:{...goods},gyms:gyms.slice(),meals:meals.slice(),menus:[...PP.nearbyMenu],extras:PP.extras.slice()}
+  try{
+   p=x;spot=d.point;PP.extras.length=0
+   listLocation()
+   x.buyMissing=shoppingEntries().length
+   return compute()
+  }finally{
+   spot=prior.spot;p=prior.p;places=prior.places;nearShop=prior.nearShop;baseMenuCount=prior.baseMenuCount
+   Object.assign(goods,prior.goods)
+   gyms.splice(0,gyms.length,...prior.gyms)
+   meals.splice(0,meals.length,...prior.meals)
+   PP.nearbyMenu.clear();for(const [i,m] of prior.menus)PP.nearbyMenu.set(i,m)
+   PP.extras.splice(0,PP.extras.length,...prior.extras)
+  }
+ }
+ function area(){
+  if(d.locationData)return d.locationData
+  const loc=d.locationData=inArea(stagedPrefs(),()=>{
+   const within=places.filter(r=>r.d<=15)
+   const grocers=within.filter(r=>r.type==='Groceries')
+   const clubs=within.filter(r=>r.type==='Gyms').map(r=>({i:r.gym,name:r.name,addr:r.addr,dist:r.d,gear:gyms[r.gym][6]}))
+   if(!clubs.some(c=>c.i===d.t.gym)&&d.point===spot&&gyms[d.t.gym]&&d.t.place==='Gym'){
+    const r=places.find(v=>v.gym===d.t.gym)
+    if(r)clubs.unshift({i:r.gym,name:r.name,addr:r.addr,dist:r.d,gear:gyms[r.gym][6]})
+   }
+   return {clubs,grocers,brands:favorites(),restaurants:within.filter(r=>r.type==='Restaurants').length}
+  })
+  const userGym=d.gymName&&loc.clubs.find(c=>normalize(c.name)===d.gymName)
+  if(userGym)d.t.gym=userGym.i
+  const suggested=loc.brands.find(k=>normalize(k)===normalize(d.brands||d.p.favorite))
+  d.p.favorite=suggested||'Any'
+  if(!loc.clubs.some(c=>c.i===d.t.gym))d.t.gym=loc.clubs[0]?.i??0
+  return loc
+ }
+ function placeBand(){
+  if(!d.point)return note('Planning without a location. You can add an area later in Nearby.')
+  const z=area()
+  return '<div class="setup-area">'+ic('pin',17)+'<div><b>'+esc(d.point.label)+'</b><small>Within 15 mi · '+z.grocers.length+' grocery stores · '+z.restaurants+' restaurants · '+z.clubs.filter(c=>c.dist<=15).length+' gyms</small></div>'+(d.step===1?'':action('edit:1','Edit'))+'</div>'
+ }
+ function headline(){
+  const h=d.step
+  const progress=steps.map((name,i)=>'<i class="'+(i<h?'complete':i===h?'current':'')+'"></i>').join('')
+  return h<0?'':'<div class="setup-progress"><div class="between"><span>'+esc(steps[h])+'</span><span>'+(h+1)+' of '+steps.length+'</span></div><div aria-hidden="true">'+progress+'</div></div>'
+ }
+ function composer(placeholder,primary=false){
+  const local=d.local
+  const content=`<div class="setup-say"><div class="compose"><textarea id="setup-say" rows="2" aria-label="Tell Pace about your plan" autocomplete="off" maxlength="600" placeholder="${esc(placeholder)}"></textarea>${action('tell',local?'Use reply':'Send to AI','setup-send')}</div>
+   <div class="setup-share">${note(local?'Uses a phrase guide on this device.':'Send to AI shares this reply and step name with Cloudflare. Leave out private details.') }${PaceAI.available()?action('mode',local?'Use AI':'Stay on device'):''}</div></div>`
+  return primary?content:'<details class="setup-chat"><summary>'+ic('spark',16)+' Tell Pace in your own words</summary>'+content+'</details>'
+ }
+ function startScreen(){
+  return `<div class="setup-hero"><div class="setup-art" aria-hidden="true">${photo(43)}<span>${ic('Workouts',25)}</span></div>
+   <span class="eyebrow">Meals &amp; workouts</span><h3>Hi, I’m Pace.</h3>
+   <p>What’s your main goal? I’ll help you plan meals and workouts around your budget and what’s nearby.</p></div>
+   <div class="goal-grid">${Object.entries(goals).map(([k,[title,icon,desc]])=>action('goal:'+k,ic(icon,22)+'<span>'+title+'<small>'+desc+'</small></span>','setup-goal'+(d.p.goal===k&&(d.seen.has('goal')||p.custom)?' selected':''))).join('')}</div>
+   <div class="setup-or">Or tell me about your day</div>
+   ${composer('Build muscle, $20/day, 30 min at home…',true)}`
+ }
+ function returning(){
+  const t=totals(plan,p)
+  return intro('spark','Welcome back.','You can keep going, ask me for a change, or walk through setup again.')+
+   (saved?'<div class="setup-saved">'+ic('Meals',23)+'<div><b>'+plan.length+' meals · '+money(p.budget)+'/day</b><small>'+esc(spot?.label||'Area not set')+' · '+t.facts[0]+' kcal · '+t.facts[1]+' g protein</small></div></div>':'')+
+   (Journal.active()?'<div class="setup-saved">'+ic('Workouts',23)+'<div><b>'+esc(routineName())+'</b><small>'+training.level+' · '+trainingTime(training)+'</small></div></div>':'')+
+   action('resume',saved?'Open my meal plan':'Open my workout','btn dark wide')+
+   (saved&&Journal.active()?action('workout','Open my workout','btn wide'):'')+
+   action('chat',ic('spark',17)+' Ask Pace about my plan','btn coach-cta wide')+action('restart','Review my setup','textbtn')
+ }
+ function locationStep(){
+  return intro('pin','Where should I look?','A US city and state or ZIP helps me find local meal options, stores and gyms. No street address needed.')+
+   (d.point?placeBand()+action('noarea','Continue without this area'):'')+
+   '<label for="setup-town">'+(d.point?'Change area':'City and state or ZIP code')+'<input id="setup-town" type="search" placeholder="Enter a city or ZIP" autocomplete="off" maxlength="60"></label>'+
+   '<div id="setup-places" aria-live="polite">'+d.found.map((r,i)=>action('found:'+i,esc(r.label)+ic('next',16),'area')).join('')+'</div>'+
+   action('gps',ic('pin',17)+' Use my location once','btn wide')+
+   note('Location lookup stays on this device. GPS is optional and only used in this tab.')+
+   (!ready?notice('The US directory could not load. Continue without a location or reload and try again.'):'')
+ }
+ function budgetStep(){
+  const x=d.p
+  return intro('wallet','What’s your food budget?','Give me a daily or weekly amount for everyone you cook for.')+
+   placeBand()+
+   '<div class="split">'+field('budget','Food budget ($)',d.amount,.01,10000,.01)+opt('period','Budget period',[['day','Daily'],['week','Weekly']],d.period)+'</div>'+
+   '<div class="setup-chips">'+[[15,'day'],[25,'day'],[140,'week']].map(([v,k])=>action('budget:'+v+':'+k,'$'+v+'/'+k,'coach-option')).join('')+'</div>'+
+   '<div id="daily-budget" role="status"></div><fieldset class="setup-basis"><legend>How should I count spending?</legend>'+
+   [['portion','Food eaten today','Use ¼ of a $4 bag and count $1.'],['cart','Full checkout','Buy the bag today and count all $4.']].map(([v,n,h])=>'<label><input type="radio" name="basis" value="'+v+'" '+(x.basis===v?'checked':'')+'><span>'+n+'<small>'+h+'</small></span></label>').join('')+'</fieldset>'+
+   note('Both include restaurant orders. Weekly budgets are divided by seven.')+composer('I can spend $100 per week. Count whole grocery packages.')
+ }
+ function mealStep(){
+  const x=d.p,z=area()
+  return intro('Meals','What do you enjoy eating?','Pick a typical day. I’ll use your preferences to rank meals and keep exclusions in place.')+
+   '<div class="split">'+opt('count','Meals per day',[[2,'Lunch + dinner'],[3,'Three meals'],[4,'Three + snack']],x.count)+field('people','Cooking for',x.people,1,20)+'</div>'+
+   '<div class="split">'+opt('style','Eating out',[['home','Cook at home'],['mix','One meal out'],['out','Two meals out']],x.style)+select('diet','Diet',Object.entries(PP.diets),x.diet)+'</div>'+
+   (z.brands.length?'<div id="setup-brand">'+select('favorite','Nearby favorite · within 15 mi',[['Any','No preference'],...z.brands.map(v=>[esc(v),esc(v)])],x.favorite)+'</div>':note('There are no supported restaurant meals nearby for this area. I’ll focus on home recipes.'))+
+   (d.brands&&!z.brands.includes(d.brands)?notice('That restaurant has no supported meal nearby. Choose another favorite or leave it open.'):'')+
+   '<details class="setup-options"><summary>Foods I like or skip</summary><fieldset><legend>Foods to favor</legend><div class="checks">'+selected('likes',Object.entries(foodTags),x.likes)+'</div></fieldset>'+
+   '<fieldset><legend>Foods to leave out</legend><div class="checks">'+selected('skips',Object.entries(foodTags),x.skips)+'</div></fieldset></details>'+
+   '<details class="setup-options" '+(x.avoid.length?'open':'')+'><summary>Ingredient exclusions'+(x.avoid.length?' · '+x.avoid.length:'')+'</summary><div class="checks">'+selected('avoid',Object.entries(excludes),x.avoid)+'</div></details>'+
+   note('Verify labels and cross-contact separately for allergies. These filters don’t cover extra items.')+composer('Two meals a day. I like salmon, chicken and rice. Skip beef.')
+ }
+ function targetStep(){
+  const x=d.p
+  return intro('flame','Do you know your daily targets?','Use your own numbers or open the optional estimator. These targets are per person.')+
+   '<input type="hidden" name="goal" value="'+x.goal+'">'+
+   '<div class="split">'+field('cal','Calories (kcal)',x.cal,1,20000)+field('protein','Protein (g)',x.protein,1,1000)+'</div>'+
+   '<p class="setup-note" id="target-kind">'+(d.useDefaults?'I’ve filled in sample values for any targets you haven’t provided. You can change them later.':'Check your targets before continuing.')+'</p>'+
+   estimatorFields()+note('I’ll use your goal to estimate targets if you choose to calculate them. Your measurements stay on this device.')
+ }
+ function gymEquipment(index){
+  const t=d.t,club=area().clubs.find(v=>v.i===index)
+  const gear=t.gear[index]||club?.gear||[]
+  return (club?note(esc(club.addr)+' · '+(club.gear.length?'Some equipment is listed. Confirm before training.':'No verified equipment list. Select what you know is available.')):note('No gym chosen nearby. Pick the equipment you can use.'))+
+   '<details class="setup-options"><summary>Available gym equipment · '+gear.length+'</summary><div class="checks">'+selected('gymGear',machines.map((v,i)=>[i,v]),gear)+'</div></details>'
+ }
+ function trainingStep(){
+  const t=d.t,z=area()
+  return intro('Workouts','How do you want to train?','I’ll fit the session to your experience, equipment and available time.')+
+   '<div class="split">'+opt('place','Training location',[['Home','At home'],['Gym','At a gym'],['none','Meals only']],d.workout?t.place:'none')+
+   opt('levelTrain','Experience',levels,t.level)+'</div>'+
+   '<div id="setup-training">'+
+   '<div id="setup-club">'+(z.clubs.length?opt('gym','Choose a nearby gym',z.clubs.map(c=>[c.i,esc(c.name)+' · '+c.dist.toFixed(1)+' mi']),t.gym):'')+
+   '<div id="setup-machines">'+gymEquipment(t.gym)+'</div></div>'+
+   '<div class="split">'+opt('kind','Training style',['Strength','Calisthenics','Aerobic','Mixed'],t.kind)+
+   opt('mins','Time available',[...new Set([...defaultMinutes,t.mins,0])].sort((a,b)=>(a||999)-(b||999)).map(v=>[v,v?v+' minutes':'No time limit']),t.mins)+'</div>'+
+   '<div class="split">'+opt('split','Routine',[['full','Full body'],['upper','Upper / lower'],['push','Push / pull']],t.split)+opt('figure','Exercise guide',guides,t.figure)+'</div>'+
+   '<fieldset id="setup-home"><legend>Home equipment</legend><div class="checks">'+selected('home',[4,11,19,20].map(i=>[i,machines[i]]),t.homeGear)+'</div></fieldset>'+
+   note('Full body alternates sessions every other day. Leave equipment unchecked for bodyweight exercises.')+'</div>'+
+   composer('I’m an intermediate lifter with 45 minutes. I prefer upper and lower days.')
+ }
+ function makeTraining(){
+  const t=d.t
+  if(!d.workout)return training
+  if(['place','gym','kind','level','split','phase','homeGear','mins','gear'].some(k=>!same(t[k],training[k]))||d.point!==spot){
+   t.done=[];t.sets={};t.swaps={}
+  }else Object.assign(t,{done:training.done,sets:training.sets,swaps:training.swaps})
+  t.effort=t.level===training.level?training.effort:t.level==='Beginner'?'easy':'hard'
+  return t
+ }
+ function bestMealPlan(x){
+  const options=plans(x)
+  // Honor food filters first, then the budget. For muscle goals prefer
+  // a day that reaches the user's protein target when fits are comparable.
+  if(!options.length)return []
+  const first=totals(options[0],x),enoughProtein=x.goal==='muscle'||x.goal==='gain'
+  const wants=x.style==='home'?0:x.style==='out'?2:1
+  const within=options.filter(r=>{
+   const z=totals(r,x)
+   return z.used<=x.budget&&!(x.basis==='portion'?z.portionMissing:z.missing||z.unpriced)&&
+    Math.abs(z.facts[0]-x.cal)<=Math.max(.07*x.cal,Math.abs(first.facts[0]-x.cal))&&
+    z.facts[1]>=Math.min(x.protein,first.facts[1])*.95
+  })
+  if(!within.length)return options[0]
+  const hits=within.filter(r=>totals(r,x).facts[1]>=x.protein)
+  const pool=enoughProtein&&hits.length?hits:within
+  const picks=pool.filter(r=>r.filter(([i])=>meals[i].brand).length===wants)
+  const ordered=picks.length?picks:pool
+  return (wants&&x.favorite!=='Any'&&ordered.find(r=>r.some(([i])=>meals[i].brand===x.favorite)))||ordered[0]
+ }
+ function review(){
+  const z=area(),x=stagedPrefs(),t=makeTraining()
+  const section=(n,label,detail)=>'<div class="setup-line"><div><small>'+label+'</small><b>'+esc(detail)+'</b></div>'+action('edit:'+n,'Edit '+steps[n])+'</div>'
+  const changed=d.point!==spot
+  return inArea(x,()=>{
+   const rows=bestMealPlan(x),day=totals(rows,x),items=d.workout?routine(t):[]
+   const priceMissing=x.basis==='portion'?day.portionMissing:day.missing||day.unpriced
+   const foodRows=day.rows.map((r,i)=>'<div class="setup-dish">'+photo(r.i)+'<div><small>'+slots(x)[i]+(r.m.brand?' · '+esc(r.m.brand):' · Home')+'</small><b>'+esc(r.m.n)+(r.q===1?'':' × '+r.q)+'</b><small>'+Math.round(r.facts[0])+' kcal · '+Math.round(r.facts[1])+' g protein</small></div></div>').join('')
+   const club=z.clubs.find(c=>c.i===t.gym)
+   const week=d.period==='week'?' · '+money(Math.round(d.amount*100))+'/week':''
+   const labels=[...x.avoid.map(k=>excludes[k]),...x.skips.map(k=>foodTags[k])]
+   const grocery=z.grocers.find(r=>r.shop||/^(walmart|kroger|aldi|target|whole foods|fresh thyme|meijer|publix|safeway)/i.test(r.name))||z.grocers[0]
+   const foodInfo=[PP.diets[x.diet],x.people===1?'One person':'Cooking for '+x.people,
+    x.likes.length?'Favor '+x.likes.map(k=>foodTags[k]).join(', '):'',
+    labels.length?'Skip '+[...new Set(labels)].join(', '):'',x.style!=='home'&&x.favorite!=='Any'?'Prefer '+x.favorite:''].filter(Boolean).join(' · ')
+   const locationLabel=d.point?.label||'No area selected'
+   const costName=x.basis==='cart'?'Checkout':'Food eaten'
+   const summary=section(0,'Goal',goals[x.goal][0])+section(1,'Location',locationLabel)+
+    section(2,'Budget',money(x.budget)+'/day'+week+' · '+costName)+section(3,'Food preferences',foodInfo)+
+    section(4,d.useDefaults?'Sample targets':'Your targets',x.cal+' kcal · '+x.protein+' g protein')+
+    section(5,'Training',d.workout?[t.place,t.level,t.kind,trainingTime(t)].join(' · '):'Meals only')
+   const hasTraining=!d.workout||t.kind==='Aerobic'||items.some(m=>m.k)
+   d.preview=rows.length&&hasTraining?{x,t,rows}:null
+   const changes=changed&&(d.oldPoint||Object.keys(p.prices).length||p.buy||PP.extras.length||p.groceryStore||p.packageChoices||p.fee||training.done.length||Object.keys(training.gear).length)
+   const resets=changes?'Changing areas clears local prices, store and gym selections, fees, custom dishes and extra items. ':''
+   const sample=d.useDefaults?'Targets you didn’t enter are examples. Adjust them in Targets. ':''
+   const alerts=(resets?notice(resets):'')+
+    (d.point?.gps&&saved?notice('This GPS plan stays in the current tab. Your previously saved plan will not be overwritten.'):'')+
+    (saved&&!d.point?.gps?notice('Creating this plan updates your saved meals on this device.'):'')+
+    (Journal.active()&&d.workout?notice('This updates your saved workout settings and keeps your logged sets.'):'')+
+    (plan.some(([i])=>meals[i]?.custom)&&!changed?notice('Building a new day replaces the current custom dishes.'):'')
+   const cost=!rows.length?'':`<div class="setup-stats"><div><small>${costName}</small><strong>${money(day.used)}${priceMissing?'+':''}</strong></div><div><small>Calories</small><strong>${day.facts[0]}</strong></div><div><small>Protein</small><strong>${day.facts[1]} g</strong></div></div>`
+   return intro('check','Here’s your day.','Review your estimated costs and nutrition before I create the plan.')+
+    (rows.length?cost+
+     (day.used>x.budget?notice(money(day.used-x.budget)+' over your daily budget. Try a different meal mix or budget.'):'')+
+     (priceMissing?notice('Some items are unpriced. The cost shown is incomplete.'):'')+
+     (x.checkoutCap&&x.basis==='portion'&&day.checkout>x.checkoutCap?notice('The full checkout exceeds your separate limit.'):'')+
+     (day.facts[1]<x.protein?notice((x.protein-day.facts[1])+' g short of the protein target.'):'')+
+     (x.style!=='home'&&!day.rows.some(r=>r.m.brand)?note('I used home recipes because nearby options were not a close fit.'):'')+
+     '<div class="setup-dishes">'+foodRows+'</div>'+note(sample+'Daily targets are per person. Costs can include reference prices.')+
+     (grocery?note('Nearby groceries · '+esc(grocery.name)+' · '+grocery.d.toFixed(1)+' mi. Check prices in Groceries.'):''):
+     notice('I couldn’t fill every meal with these filters. Edit Meals or try fewer meals. Your exclusions are still in place.'))+
+    (!hasTraining?notice('I couldn’t build this session with the selected equipment. Try another routine or equipment list.'):'')+
+    (items.length?'<div class="setup-routine"><div class="between"><b>'+ic('Workouts',20)+esc(routineName(t))+'</b>'+action('edit:5','Edit')+'</div>'+
+     note(esc(t.place==='Gym'?(club?.name||'My gym'):'At home')+' · '+esc(trainingTime(t)))+
+     '<details><summary>See '+items.length+' workout blocks</summary>'+items.map(m=>'<div class="between"><span>'+esc(m.name)+'</span><b>'+(m.k?m.sets+' × '+repRange(m,t).join('–'):m.time+' min')+'</b></div>').join('')+'</details></div>':'')+
+    '<div class="setup-summary">'+summary+'</div>'+alerts+
+    (labels.length||d.caution?notice('Check labels and cross-contact with the provider. These preferences cannot verify allergy safety.'):'')+
+    (d.caution?'<label class="check"><input type="checkbox" name="safety" required>I checked my exclusions and will confirm ingredients separately.</label>':'')
+  })
+ }
+ function finish(){
+  if(!d.preview)return
+  if(d.old!==p||d.oldTraining!==training||d.oldPoint!==spot){announce('The active plan changed. Please reopen setup to review it.');return}
+  const {x,t,rows}=d.preview
+  if(d.point!==spot)setArea(-1,d.point,true,true)
+  if(d.workout){training=t;Journal.persist()}
+  p=x;plan=rows;variants=[];syncPurchases();persist()
+  const workout=d.workout
+  stop()
+  view='Meals';render();window.scrollTo(0,0)
+  modal('Pace AI',`<div class="setup-done">${intro('check','Your day is ready.',workout?'Open your meal plan or start your workout. You can ask me for changes any time.':'Open your meal plan or ask me to adjust it.')}
+   ${action('meals','View meal plan '+ic('arrow',17),'btn dark wide')}${workout?action('workout','View workout','btn wide'):''}${action('chat',ic('spark',17)+' Ask Pace AI','btn coach-cta wide')}
+   ${note((saved?'Meal saving is on.':'Meals stay in this tab unless you enable saving.')+(workout?(Journal.active()?' Workout saving is on.':' Workout saving is separate.') :''))}</div>`)
+ }
+ function paint(){
+  const h=d.step,reviewing=h===6,opening=h===0,back=d.backToReview
+  const content=h<0?returning():[startScreen,locationStep,budgetStep,mealStep,targetStep,trainingStep,review][h]()
+  const previous=h<=0?'':action('back','Back')
+  const link=action('chat','Ask Pace')+' '+action('exit','Skip setup')
+  const forward=opening?(back?action('return','Back to review'):link):
+   reviewing?(d.preview?next('Create my plan'):action('edit:3','Edit meal preferences','btn dark')):
+   h===1&&!d.point?action('noarea','Continue without location'):
+   next(back?'Update preview':h===5?'Preview my plan':h===1?'Use this area':h===4&&d.useDefaults?'Use sample targets':'Continue')
+  const msg=d.answer?'<div class="setup-reply" role="status">'+ic('spark',16)+'<span>'+esc(d.answer)+'</span></div>':''
+  d.answer=''
+  modal('Pace AI',`<div id="pace-welcome" data-step="${h}">
+   ${headline()}
+   <form id="pace-onboard" autocomplete="off" novalidate>
+    ${msg}${content}<p role="alert" id="setup-live"></p>
+   </form>
+   ${h<0?'':'<div class="setup-foot">'+previous+forward+'</div>'}
+  </div>`)
+  const f=targetNode()
+  if(h===1)matches=[]
+  if(h===2)budgetText(f)
+  if(h===3)showBrand(f)
+  if(h===4){
+   if(d.p.activity!=null)f.elements.level.value=d.p.activity
+   for(const el of $('#calc').querySelectorAll('input'))el.required=false
+   if(d.wantsEstimate)$('#calc').open=true
+  }
+  if(h===5)trainingVisibility(f)
+  const heading=$('#pace-welcome h3')
+  if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true})}
+  dialog.scrollTop=0
+ }
+ function budgetText(f){
+  const value=+f.elements.budget.value,weekly=f.elements.period.value==='week'
+  const n=Math.floor(Math.round(value*100)/(weekly?7:1))
+  $('#daily-budget').textContent=n>0&&value<=10000?money(n)+' per day'+(weekly?' · weekly amount ÷ 7':''):'Enter a valid daily amount.'
+ }
+ function showBrand(f){
+  const box=$('#setup-brand')
+  if(box)box.hidden=f.elements.style.value==='home'
+ }
+ function trainingVisibility(f){
+  const place=f.elements.place.value,kind=f.elements.kind.value
+  $('#setup-training').hidden=place==='none'
+  f.elements.levelTrain.parentElement.hidden=place==='none'
+  $('#setup-club').hidden=place!=='Gym'
+  $('#setup-home').hidden=place!=='Home'||['Calisthenics','Aerobic'].includes(kind)
+  f.elements.split.parentElement.hidden=kind==='Aerobic'
+ }
+ function readStep(validate=true){
+  const f=targetNode(),h=d.step,x=d.p,t=d.t
+  if(!f)return false
+  const fd=new FormData(f),v=k=>fd.get(k),all=k=>fd.getAll(k)
+  if(h===4&&f.dataset.estimate==='changed'&&validate){
+   estimate(f)
+   if(f.dataset.estimate!=='applied'){$('#calc').open=true;announce('Check the estimator inputs or edit the targets manually.');return false}
+  }
+  const required=({2:['budget'],3:['people'],4:['cal','protein']})[h]||[]
+  for(const k of required)if(!f.elements[k].validity.valid){
+   if(validate){f.elements[k].reportValidity();return false}
+   return true
+  }
+  if(h===2){
+   const amount=Number(v('budget')),period=v('period'),n=Math.floor(Math.round(amount*100)/(period==='week'?7:1))
+   if(!n){if(validate)announce('Please enter at least one cent per day.');return !validate}
+   d.amount=amount;d.period=period;x.budget=n;x.basis=v('basis')
+  }
+  if(h===3){
+   x.count=+v('count');x.people=+v('people');x.style=v('style');x.diet=v('diet')
+   x.likes=all('likes');x.skips=all('skips');x.avoid=all('avoid')
+   x.favorite=x.style!=='home'&&area().brands.includes(v('favorite'))?v('favorite'):'Any'
+  }
+  if(h===4){
+   if(f.dataset.manual||f.dataset.estimate==='applied')d.useDefaults=false
+   x.cal=+v('cal');x.protein=+v('protein')
+   if(v('level')!=='')x.activity=+v('level')
+   if(v('sex'))t.figure=v('sex')==='F'?'Female':'Male'
+   d.wantsEstimate=false
+  }
+  if(h===5){
+   d.workout=v('place')!=='none'
+   if(d.workout){
+    const split=v('split')
+    if(t.split!==split)t.phase=0
+    Object.assign(t,{place:v('place'),kind:v('kind'),level:v('levelTrain'),split,mins:+v('mins'),figure:v('figure'),homeGear:all('home').map(Number)})
+    if(t.place==='Gym'){
+     t.gym=+v('gym')||0
+     const values=all('gymGear').map(Number)
+     if(values.length||t.gear[t.gym]||area().clubs.find(c=>c.i===t.gym)?.gear?.length)t.gear[t.gym]=values
+    }
+   }
+  }
+  if(h===6&&d.caution&&!v('safety')){f.elements.safety.reportValidity();return false}
+  return true
+ }
+ function goto(h,edit=false){
+  d.step=h;d.backToReview=edit
+  if(h===6){d.preview=null;d.backToReview=false}
+  paint()
+ }
+ function forward(){
+  if(!d||d.request)return
+  const h=d.step
+  if(h===0)return
+  if(h===1&&$('#setup-town').value.trim()){
+   if(matches.length===1){choosePlace(matches[0]);return}
+   announce('Choose a matching area or enter a US ZIP. To keep the current area, clear the search.');return
+  }
+  if(!readStep())return
+  if(h===6){finish();return}
+  if(h===1&&d.point)area()
+  goto(d.backToReview?6:h+1)
+ }
+ function choosePlace(point){
+  setPoint(point)
+  const nearby=area()
+  if(!nearby.brands.length&&point!==spot&&!d.seen.has('style'))d.p.style='home'
+  goto(d.backToReview?6:2)
+ }
+ function locate(){
+  if(!ready||!navigator.geolocation){announce('GPS is unavailable. Enter a US city and state or ZIP.');return}
+  const view=$('#setup-town'),button=$('[data-start="gps"]')
+  button.disabled=true;announce('Waiting for your location permission…')
+  const active=()=>view?.isConnected&&dialog.open&&!!d
+  const unavailable=()=>{if(active()){button.disabled=false;announce('I couldn’t access your location. Enter a US city and state or ZIP instead.')}}
+  navigator.geolocation.getCurrentPosition(({coords})=>{
+   if(!active())return
+   button.disabled=false
+   const xy=[coords.latitude,coords.longitude]
+   if(!national.places.some(r=>dist([r[2]/1e4,r[3]/1e4],xy)<140)){announce('My directory covers the US. Try a US city or ZIP, or continue without a location.');return}
+   choosePlace({label:'Current location',xy,gps:true})
+  },unavailable,{enableHighAccuracy:false,timeout:12000,maximumAge:60000})
+ }
+ function merge(e,message){
+  const x=d.p,t=d.t
+  const put=(obj,k,key=k,mark=key)=>{
+   if(e[k]!=null&&!d.seen.has(mark)){obj[key]=e[k];d.seen.add(mark)}
+  }
+  if(e.goal&&!d.seen.has('goal'))changeGoal(e.goal)
+  for(const k of ['style','basis','diet','people','count'])put(x,k)
+  if((e.daily||e.weekly)&&!d.seen.has('budget')){
+   d.period=e.weekly?'week':'day';d.amount=e.weekly||e.daily
+   x.budget=Math.floor(Math.round(d.amount*100)/(e.weekly?7:1));d.seen.add('budget')
+  }
+  const nums=(message.replace(/(\d),(?=\d{3}\b)/g,'$1').match(/\d+/g)||[]).map(Number)
+  if(e.calories&&nums.includes(e.calories))put(x,'calories','cal')
+  if(e.protein&&nums.includes(e.protein))put(x,'protein')
+  const add=(k,values)=>{if(values?.length){x[k]=[...new Set([...x[k],...values])];d.seen.add('food')}}
+  add('avoid',e.exclude);add('skips',e.skip);add('likes',e.likes)
+  x.likes=x.likes.filter(k=>!x.skips.includes(k))
+  if(d.workout){
+   for(const k of ['level','kind','split'])put(t,k)
+   put(t,'minutes','mins')
+   put(t,'place','place','exercise')
+   if(e.gear&&!d.seen.has('gear')){
+    const keys={dumbbells:4,bench:11,bar:19,bands:20}
+    t.homeGear=e.gear.filter(k=>Object.hasOwn(keys,k)).map(k=>keys[k])
+    d.seen.add('gear')
+   }
+  }
+ }
+ function acknowledgement(prefix){
+  const v=d.p,t=d.t,keys=d.seen,parts=[]
+  if(keys.has('goal'))parts.push(goals[v.goal][0])
+  if(keys.has('budget'))parts.push(money(v.budget)+'/day')
+  if(keys.has('count'))parts.push(v.count+' meals')
+  if(keys.has('diet'))parts.push(PP.diets[v.diet])
+  if(keys.has('food')||keys.has('avoid'))parts.push('food preferences noted')
+  if(keys.has('targets')||keys.has('cal')||keys.has('protein'))parts.push('check your targets in step 5')
+  if(keys.has('exercise')||keys.has('gear')||keys.has('level')||keys.has('mins'))parts.push(d.workout?[t.level,t.place,trainingTime(t)].join(' · '):'Meals only')
+  if(keys.has('area')&&d.point)parts.push(d.point.label)
+  return (prefix?prefix+' ':'')+(parts.length?parts.join(' · '):'I’ll show your choices at each step.')
+ }
+ function localOnly(value,draft){
+  return draft.seen.has('area')||draft.found.length||draft.caution||
+   /\b(?:live in|based in|my address|zip code|located in|my location|allerg\w*|anaphyla\w*|intoleran\w*|celiac|coeliac|lbs?|pounds?|kilograms?|kg|years? old|medication|pregnan\w*)\b|\b\d{5}\b|@|https?:|(?:\d[\s.()-]*){9,}|\b\d{1,5}\s+[a-z ]{2,35}\s(?:street|st|ave|avenue|boulevard|drive|road|lane)\b/i.test(value)
+ }
+ async function tell(pickedGoal,onDevice=false){
+  const input=$('#setup-say'),message=input?.value.trim()
+  if(!message||d.request){if(!message)announce('Type a reply or use the choices above.');return}
+  readStep(false)
+  const current=d,h=d.step,was=d.point
+  // Parse a copy. The conversation may be closed or navigated away from
+  // while inference is running. No typed setup history is sent.
+  const copy={...d,p:{...d.p},t:{...d.t},seen:new Set(),found:[],notes:[]}
+  PaceCoach.parse(message,['goal','area','budget','food','targets','exercise'][h],copy)
+  let reply='',edits={},prefix='',local=onDevice||d.local||localOnly(message,copy)
+  const question=/^(what|how|why|when|is it|do you|could you explain|can you explain|what's|should i)\b/i.test(message)
+  if(!local){
+   const ctrl=d.request=new AbortController(),timeout=setTimeout(()=>ctrl.abort(),22000)
+   announce('Pace is reading your reply…')
+   targetNode().setAttribute('aria-busy','true')
+   for(const el of $('#pace-welcome').querySelectorAll('button,input,select,textarea'))el.disabled=true
+   try{
+    const {body,res}=await PaceAI.query({message,current:'Creating a plan. Setup step: '+steps[h],setup:true,signal:ctrl.signal})
+    if(!res.ok||typeof body.reply!=='string'||!body.edits)throw Error()
+    edits=PaceRules.reconcile(body.edits,message)
+    if(!edits)throw Error()
+    reply=body.reply.slice(0,560)
+   }catch{prefix='AI is unavailable. I used the on-device guide.'}
+   finally{
+    clearTimeout(timeout)
+    if(d===current&&input.isConnected){
+     d.request=null
+     targetNode().removeAttribute('aria-busy')
+     for(const el of $('#pace-welcome').querySelectorAll('button,input,select,textarea'))el.disabled=false
+    }
+   }
+   if(d!==current||!input.isConnected||!dialog.open)return
+  }else prefix='Read on this device.'
+  if(question&&!Object.keys(edits||{}).length){announce(reply||'Use the choices above, or type the details you want me to use.');return}
+  const prior=d.seen
+  const gym=message.match(/\b(planet fitness|anytime fitness|orangetheory|la fitness|crunch fitness|life time|ymca)\b/i)
+  if(gym){d.gymName=normalize(gym[1]);copy.workout=true;copy.t.place='Gym';copy.seen.add('exercise')}
+  d.p=copy.p;d.t=copy.t;d.workout=copy.workout;d.seen=copy.seen
+  d.amount=copy.amount;d.period=copy.period;d.brands=copy.brands;d.caution=copy.caution;d.wantsEstimate=copy.wantsEstimate
+  const captured=copy.found
+  if(copy.point!==was)setPoint(copy.point)
+  if(gym)d.locationData=null
+  if(captured.length)d.found=captured
+  merge(edits||{},message)
+  if(!d.seen.size&&!pickedGoal){
+   d.seen=prior;announce(reply||prefix+' Try a goal, food preference, amount or workout length.');return
+  }
+  if(d.seen.has('kind'))d.autoKind=false
+  if(d.seen.has('goal'))changeGoal(d.p.goal)
+  if((d.seen.has('cal')||prior.has('cal'))&&(d.seen.has('protein')||prior.has('protein')))d.useDefaults=false
+  if(pickedGoal)changeGoal(pickedGoal)
+  const hasGoal=d.seen.has('goal')
+  d.answer=acknowledgement(prefix)
+  d.seen=new Set([...prior,...d.seen])
+  if(d.seen.has('exercise')&&d.t.place==='Gym'&&d.seen.has('gear')&&d.t.homeGear.length&&h===5)d.t.gear[d.t.gym]=[...d.t.homeGear]
+  if(h===0&&hasGoal){goto(d.backToReview?6:1);return}
+  paint()
+ }
+ document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-start]')
+  if(!b)return
+  const [key,arg,extra]=b.dataset.start.split(':')
+  if(key==='meals'||key==='workout'||key==='resume'){
+   const page=key==='workout'||key==='resume'&&!saved?'Workouts':'Meals'
+   stop();go(page);return
+  }
+  if(key==='chat'){stop();PaceAI.open();return}
+  if(!d||d.request)return
+  if(key==='exit'){stop();dialog.close();return}
+  if(key==='restart'){goto(0);return}
+  if(key==='tell'){tell();return}
+  if(key==='mode'){
+   d.local=!d.local
+   b.textContent=d.local?'Use AI':'Stay on device'
+   $('.setup-send').textContent=d.local?'Use reply':'Send to AI'
+   $('.setup-share p').textContent=d.local?'Uses a phrase guide on this device.':'Send to AI shares this reply and step name with Cloudflare. Leave out private details.'
+   return
+  }
+  if(key==='goal'){
+   changeGoal(arg)
+   if($('#setup-say')?.value.trim()){tell(arg,true);return}
+   goto(d.backToReview?6:1);return
+  }
+  if(key==='edit'){if(d.step===2)readStep(false);goto(+arg,d.step===6||d.backToReview);return}
+  if(key==='back'||key==='return'){
+   if(d.step>0&&d.step<6)readStep(false)
+   goto(d.backToReview||key==='return'?6:d.step-1);return
+  }
+  if(key==='gps'){locate();return}
+  if(key==='found'){if(d.found[+arg])choosePlace(d.found[+arg]);return}
+  if(key==='city'){if(matches[+arg])choosePlace(matches[+arg]);return}
+  if(key==='noarea'){choosePlace(null);return}
+  if(key==='budget'){
+   const f=targetNode()
+   f.elements.budget.value=arg;f.elements.period.value=extra;budgetText(f)
+  }
+ })
+ document.addEventListener('input',e=>{
+  if(!d||!e.target.closest('#pace-onboard'))return
+  const el=e.target,f=targetNode()
+  if(el.id==='setup-town')searchLocation(el.value,$('#setup-places'),true)
+  if(d.step===2)budgetText(f)
+  if(d.step===3&&['likes','skips'].includes(el.name)&&el.checked){
+   f.querySelector('input[name="'+(el.name==='likes'?'skips':'likes')+'"][value="'+el.value+'"]').checked=false
+  }
+  if(d.step===4){
+   if(['cal','protein'].includes(el.name)){
+    f.dataset.manual='true';delete f.dataset.estimate;$('#result').textContent=''
+    $('#target-kind').textContent='I’ll use your edited numbers.'
+    $('.setup-foot [type=submit]').innerHTML=(d.backToReview?'Update preview':'Continue')+ic('arrow',17)
+   }else if(el.closest('#calc')&&f.dataset.estimate)f.dataset.estimate='changed'
+  }
+ })
+ document.addEventListener('change',e=>{
+  if(!d||!e.target.closest('#pace-onboard'))return
+  const f=targetNode(),el=e.target
+  if(d.step===2)budgetText(f)
+  if(d.step===3)showBrand(f)
+  if(d.step===5){
+   if(el.name==='kind')d.autoKind=false
+   if(el.name==='gym'){
+    d.t.gym=+el.value
+    $('#setup-machines').innerHTML=gymEquipment(d.t.gym)
+   }
+   trainingVisibility(f)
+  }
+ })
+ document.addEventListener('keydown',e=>{
+  if(e.target.id==='setup-say'&&e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();tell()}
+ })
+ document.addEventListener('submit',e=>{
+  if(e.target.id!=='pace-onboard')return
+  e.preventDefault()
+  if($('#setup-say')?.value.trim()){tell(null,true);return}
+  forward()
+ })
+ document.addEventListener('DOMContentLoaded',()=>{
+  dialog.addEventListener('close',()=>{if(!dialog.open)stop()})
+  new MutationObserver(()=>{if(d&&!$('#pace-welcome'))stop()}).observe(dialog,{childList:true})
+ })
+ document.addEventListener('DOMContentLoaded',()=>document.addEventListener('click',e=>{
+  if(d?.step===4&&e.target.closest('[data-do="estimate"]')&&targetNode()?.dataset.estimate==='applied'){
+   $('#target-kind').textContent='Your estimate is filled in. Edit either number as needed.'
+   $('.setup-foot [type=submit]').innerHTML=(d.backToReview?'Update preview':'Continue')+ic('arrow',17)
+  }
+ }))
+ return {open}
+})()

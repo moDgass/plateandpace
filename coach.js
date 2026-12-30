@@ -36,8 +36,11 @@ const PaceCoach=(()=>{
   return [...(d.only?[]:['goal','activity','exercise','area','budget','basis','style','diet','food','avoid','targets']),
   ...(room()?[...(d.only?['exercise']:[]),'level','kind',...(d.t.place==='Home'&&!['Aerobic','Calisthenics'].includes(d.t.kind)?['gear']:[]),...(d.t.kind==='Aerobic'?[]:['split']),'mins','figure']:[])]
  }
+ function seed(only=false){
+  return {only,workout:true,p:{...p,likes:[...p.likes],skips:[...(p.skips||[])],avoid:[...p.avoid],diet:PP.dietOf(p)},t:{...training,homeGear:[...training.homeGear]},point:spot,found:[],seen:new Set(),lines:[],notes:[],order:[],brands:'',step:'',period:'day'}
+ }
  function open(only=false){
-  d={only,workout:true,p:{...p,likes:[...p.likes],skips:[...(p.skips||[])],avoid:[...p.avoid],diet:PP.dietOf(p)},t:{...training,homeGear:[...training.homeGear]},point:spot,found:[],seen:new Set(),lines:[],notes:[],order:[],brands:'',step:'',period:'day'}
+  d=seed(only)
   if(spot)d.seen.add('area')
   if(!only&&p.custom)for(const k of ['goal','style','budget','basis','diet','food','avoid'])d.seen.add(k)
   paint()
@@ -66,7 +69,8 @@ const PaceCoach=(()=>{
   }
   return hits.slice(0,18).map(r=>({label:clean(r[0])+', '+r[1]+(sameName.has(r[4])?' · near '+nearbyZip(r):''),xy:[r[2]/1e4,r[3]/1e4]}))
  }
- function parse(raw,step){
+ function parse(raw,step,draft=d){
+  const d=draft
   const s=raw.toLowerCase().replace(/\b(\d+)\s*(?:hours?|hrs?)\b/g,(_,n)=>Number(n)*60+' minutes').replace(/\bhalf an hour\b/g,'30 minutes').replace(/\b(?:an hour|one hour)\b/g,'60 minutes').replace(/[’]/g,"'").replace(/(\d),(\d{3})\b/g,'$1$2')
   const a=d.p,t=d.t,hit=new Set(),notes=[]
   const mark=(k,v)=>{hit.add(k);if(v)notes.push(v)}
@@ -297,5 +301,5 @@ const PaceCoach=(()=>{
  document.addEventListener('submit',e=>{if(e.target.id==='coach-send'){e.preventDefault();send($('#say').value)}})
  document.addEventListener('keydown',e=>{if(e.target.id==='say'&&e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();send(e.target.value)}})
  document.addEventListener('DOMContentLoaded',()=>dialog.addEventListener('close',()=>{if(!dialog.open)d=null}))
- return {open,reviewLocation}
+ return {open,reviewLocation,seed,parse,findLocation}
 })()
