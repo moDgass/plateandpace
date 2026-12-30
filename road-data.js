@@ -29,22 +29,35 @@ const PaceRoads=(()=>{
   const [lat,lon]=xy,id=lat+','+lon
   if(memo?.id===id)return memo.state
   const x=lon*10000,y=lat*10000
-  const state=Object.keys(PACE_AREAS.states).find(k=>PACE_AREAS.states[k].some(r=>inside(r,x,y)))||''
+  // Some Census city centers fall in a bay or across a simplified border.
+  // An exact directory match has stronger evidence than the polygon.
+  const directory=typeof national!=='undefined'&&national?.places
+  const city=directory&&directory.find(row=>row[2]/10000===lat&&row[3]/10000===lon)
+  let state=city?.[1]||Object.keys(PACE_AREAS.states).find(k=>PACE_AREAS.states[k].some(r=>inside(r,x,y)))||''
+  if(!state&&directory){
+   const scale=Math.cos(lat*Math.PI/180)
+   let best=3
+   for(const row of directory){
+    if(Math.abs(row[2]-y)>450)continue
+    const d=Math.hypot(row[2]-y,(row[3]-x)*scale)*.00691
+    if(d<best){best=d;state=row[1]}
+   }
+  }
   memo={id,state}
   return state
  }
  function price(v,xy){
   const manual=v?.autoFuel!==true&&Number.isFinite(v?.fuel)&&v.fuel>=0&&v.fuel<=30
-  if(manual)return {auto:false,value:v.fuel,label:'Your gas price'}
+  if(manual)return {auto:false,value:Math.round(v.fuel*1000)/1000,label:'Your gas price'}
   const st=locate(xy),list=[]
-  if(st){
+  if(st&&Object.hasOwn(PACE_AREAS.states,st)){
    for(const [key,name,s,a,b] of cities){
     if(st===s&&Math.hypot(xy[0]-a,(xy[1]-b)*Math.cos(a*Math.PI/180))*69<15)list.push([key,name+' area'])
    }
    list.push(['S'+st,st==='DC'?'DC':st+' statewide'])
    for(const [id,name,set] of regions)if(set.split(' ').includes(st))list.push([id,name])
   }
-  list.push(['NUS','US average'])
+  if(st!=='PR')list.push(['NUS','US average'])
   for(const [id,area] of list){
    const row=regular[id]
    if(!row)continue
