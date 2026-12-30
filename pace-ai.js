@@ -153,6 +153,44 @@ const PaceAI=(()=>{
   if(eq(next,base))fail('Those settings are already selected.')
   return next
  }
+ // The model interprets language and answers questions. When an edit resolves,
+ // describe the actual result so the chat and preview always use the same figures.
+ function describe(base,next){
+  const {food:x,rows,train:t}=next,lines=[]
+  const foodChanged=!eq(base.food,x)||!eq(base.rows,rows)
+  if(foodChanged){
+   const before=totals(base.rows,base.food),after=totals(rows,x)
+   const changes=rows.flatMap((r,i)=>!eq(base.rows[i],r)?[i]:[])
+   if(rows.length===base.rows.length&&changes.length===1){
+    const j=changes[0],name=after.rows[j].m.n
+    const grams=after.facts[1]-before.facts[1]
+    lines.push('How about '+name+' for '+slots(x)[j].toLowerCase()+'?')
+    if(grams)lines.push('That gives you '+Math.abs(grams)+' g '+(grams>0?'more':'less')+' protein for the day.')
+   }else{
+    const type=x.basis==='cart'?'full checkout':'the food you eat'
+    lines.push('Here’s a '+rows.length+'-meal day with a '+money(x.budget)+' budget for '+type+'.')
+   }
+   if(unpriced(after,x))lines.push('I’m missing some prices, so I can’t confirm the total.')
+   else if(after.used>x.budget)lines.push('It’s still '+money(after.used-x.budget)+' over budget. Want to try a cheaper meal?')
+   else if(base.food.basis===x.basis&&!unpriced(before,base.food)&&after.used<before.used)
+    lines.push('That saves an estimated '+money(before.used-after.used)+'.')
+   else lines.push('The estimate comes to '+money(after.used)+'.')
+  }
+  if(!eq(base.train,t)){
+   const old=routine(base.train),list=routine(t)
+   const changedMoves=list.filter((m,i)=>m.k&&!eq(old[i],m))
+   if(changedMoves.length===1&&old.length===list.length&&t.mins===base.train.mins){
+    const m=changedMoves[0]
+    lines.push('For '+m.pattern.toLowerCase()+', try '+m.name+' ('+setName(m,t)+').')
+   }else{
+    const n=list.filter(m=>m.k).length
+    lines.push('I’ve drafted '+routineName(t)+' '+(t.place==='Home'?'at home':'at the gym')+
+     (n?' with '+n+' exercise'+(n===1?'':'s'):'')+(t.mins?' in a '+t.mins+'-minute session.':' with no time limit.'))
+   }
+   if(!foodChanged)lines.push('Your meals stay the same.')
+  }
+  return lines.join(' ')
+ }
  // Render only local planner output as the authoritative preview.
  const button=(k,s,c='textbtn')=>'<button type="button" class="'+c+'" data-pace="'+k+'">'+s+'</button>'
  const changed=(s)=>({meals:!eq(s.food,p)||!eq(s.rows,plan),workout:!eq(s.train,training)})
@@ -320,6 +358,7 @@ const PaceAI=(()=>{
     if(next){
      const delta=changed(next)
      c.draft=delta.meals||delta.workout?next:null
+     answer=c.draft?describe(state,next):'That brings you back to your original plan. There’s nothing left to apply.'
     }
     bubble('bot',answer)
    }catch(err){
