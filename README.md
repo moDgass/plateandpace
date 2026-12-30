@@ -6,6 +6,10 @@ A meal planner that shows what you eat and what you buy. It combines a daily foo
 
 ## Start with a conversation
 
+[Chat with Pace AI](https://plateandpace.pages.dev/#pace) to ask a question, preview a change, refine it in a follow-up, then apply or discard it. Try “Swap lunch for something with more protein and give me a 30-minute home workout.” The planner checks meal options, prices, equipment and exercise limits on your device. The chat shows an undo option after you apply changes.
+
+Sending an AI message shares the text, up to two recent exchanges and a short plan summary with Cloudflare Workers AI. Expand the sharing details to preview the summary. Avoid entering personal or medical details. Closing the chat clears the conversation in the app. The daily AI allowance is shared. The guided option below also works when AI is unavailable.
+
 [Plan with Pace](https://modgass.github.io/plateandpace/#coach) turns short phrases or quick choices into an editable meal and workout plan. Try “I live in Bloomington, IN. I spend $140 a week, like chicken and rice, skip dairy and lift at home.” Check the selections before applying them. The guide uses a local phrase matcher. It discards messages and sends no chat transcript to a server. Verify ingredients separately with food providers.
 
 Use the [workout guide](https://modgass.github.io/plateandpace/#workout-chat) to set a level, equipment, time and demonstration figure. Open a lift to see start and finish poses, change variations or log weight, reps and effort. Workout history offers editing, deletion and separate opt-in saving in this browser. The privacy reset clears both plans and workout history.

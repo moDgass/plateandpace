@@ -89,8 +89,8 @@ for(const [key,...variation] of [
  ['core','Alternating heel tap','bug',[],'Keep knees bent and lower one heel toward the floor, then return. Keep breathing and alternate legs.'],
  ['core','Bird dog','bird',[],'On all fours, reach one arm and the opposite leg out. Keep hips level. Return and switch sides.']
 ])patterns[key][2].push(variation)
-function eligible(k){
- const t=training,gear=t.kind==='Calisthenics'?[]:t.place==='Gym'?gearFor(t.gym):t.homeGear
+function eligible(k,t=training){
+ const gear=t.kind==='Calisthenics'?[]:t.place==='Gym'?gearFor(t.gym):t.homeGear
  const options=patterns[k][2].filter(x=>x[2].every(n=>gear.includes(n)))
  const preferred=t.level==='Beginner'?['Wall push-up','Chair squat','Heel slide','Alternating heel tap','Supported split squat']:t.level==='Advanced'?['Reverse lunge','Staggered dumbbell hinge','Push-up','Bird dog']:[]
  return options.sort((a,b)=>Number(preferred.includes(b[0])&&(b[2].length||!options.some(o=>o[2].length)))-Number(preferred.includes(a[0])&&(a[2].length||!options.some(o=>o[2].length))))
@@ -103,12 +103,11 @@ function repRange(m,t=training){
  return t.level==='Beginner'?[10,15]:t.level==='Intermediate'?[8,12]:[6,8]
 }
 function dose(m){return m.sets+' × '+repRange(m).join('–')+' reps'}
-function routineName(){
- const t=training
+function routineName(t=training){
  return t.kind==='Aerobic'?'Cardio intervals':phases[t.split][t.phase]+(t.kind==='Mixed'?' + cardio':'')
 }
-function routine(){
- const t=training,indices=t.place==='Gym'?gearFor(t.gym):[],cardio=indices.find(i=>i<4)
+function routine(t=training){
+ const indices=t.place==='Gym'?gearFor(t.gym):[],cardio=indices.find(i=>i<4)
  const aerobic={name:machines[cardio]||'Brisk marching',pose:['march','cycle','march','seatedrow'][cardio]||'march',note:'Alternate an easy minute with a slightly brisker minute. Keep a conversational pace.',time:t.kind==='Aerobic'?(t.mins||38)-8:6}
  const warm={name:'Warm up',pose:'walk',note:'Start easy. Practice the first movement with little or no load.',time:5}
  const cool={name:'Cool down',pose:'walk',note:'Walk easily and let your breathing settle.',time:3}
@@ -117,7 +116,7 @@ function routine(){
  const list=[],seen=new Set(),groups={}
  for(const k of sessions[t.split][t.phase]){
   if(list.length>=cap)break
-  const [group,pattern]=patterns[k],options=eligible(k)
+  const [group,pattern]=patterns[k],options=eligible(k,t)
   if(!options.length||groups[group]>=2)continue
   const [name,pose,eq,note,isolated]=options[t.swaps[k]??0]||options[0]
   if(seen.has(name))continue

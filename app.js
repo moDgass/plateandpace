@@ -743,8 +743,8 @@ function sources(){
  <h3>How recommendations work</h3><p>We compare combinations of available meals. We prioritize staying within budget, then consider cooking preferences, favorite restaurant, calories, protein and portions. The generator offers full restaurant orders and variable home servings. You can override its picks. Targets are examples until you change them. ${ext(refs.energy,'Adult energy equations')}.</p>`)
 }
 function privacy(){
- modal('Privacy & reset',`<p>Your plan runs on this device. GitHub Pages receives web requests, including your IP address, when you load this site. The built-in place directory works offline. Barcode photos are decoded in your browser with ZXing. Product searches and Walmart cart imports run on this device. Pasted cart text is never sent to the price service. Confirmed product names, quantities and prices are saved in this browser if saving is on. Search local map sends your location rounded to three decimals and your network address to Overpass only when selected. No nutrition or budget inputs are sent. External links open other providers. A Walmart search link includes the selected product name and package. Pasted receipt text stays in this tab. Only a confirmed amount and its date are used as a price. Map searches share the displayed area or destination with Apple Maps or Google Maps. Packaged-food search downloads a static list of labels on first use. Your queries stay in the browser. The GitHub Pages copy uses a menu and price snapshot. Live price checks are available on the Cloudflare app. The two sites store plans separately.</p>
- <p>${saved?'Saving is on.':'Saving is off.'} Saving remembers your shopping list, chosen products, store prices, budget, targets, filters, standard meals, grocery prices, pantry and selected city or ZIP in this browser. Anyone with this browser profile may see them. Precise GPS, body measurements, custom dishes, additional items and workout progress are excluded. Plan with Pace interprets your answers locally. Chat messages are discarded when you close the guide. Workout history has its own saving setting under Workouts.</p>
+ modal('Privacy & reset',`<p>Your plan runs on this device. GitHub Pages receives web requests, including your IP address, when you load this site. The built-in place directory works offline. Barcode photos are decoded in your browser with ZXing. Product searches and Walmart cart imports run on this device. Pasted cart text is never sent to the price service. Confirmed product names, quantities and prices are saved in this browser if saving is on. Search local map sends your location rounded to three decimals and your network address to Overpass only when selected. That map request excludes nutrition and budget inputs. External links open other providers. A Walmart search link includes the selected product name and package. Pasted receipt text stays in this tab. Only a confirmed amount and its date are used as a price. Map searches share the displayed area or destination with Apple Maps or Google Maps. Packaged-food search downloads a static list of labels on first use. Your queries stay in the browser. The GitHub Pages copy uses a menu and price snapshot. Live price checks are available on the Cloudflare app. The two sites store plans separately.</p>
+ <p>${saved?'Saving is on.':'Saving is off.'} Saving remembers your shopping list, chosen products, store prices, budget, targets, filters, standard meals, grocery prices, pantry and selected city or ZIP in this browser. Anyone with this browser profile may see them. Precise GPS, body measurements, custom dishes, additional items and workout progress are excluded. The guided questions work on this device. Optional AI chat sends your message, up to two recent exchanges and a short summary of your meal and workout plan to Cloudflare Workers AI when you send. You can inspect the summary before sending. Keep private details out of messages. We keep chat in memory until you close it. The app does not save a chat log. A temporary request limit uses your network address. Workout history has its own saving setting under Workouts.</p>
  ${spot?.gps||PP.extras.length||plan.some(([i])=>!!meals[i].custom)?'<p class="notice">GPS sessions, custom meals and extra items stay in this tab. A previously saved plan stays unchanged. Choose a city and built-in dishes to enable saving.</p>':btn('save',saved?'Stop saving and clear saved copy':'Save on this device','btn dark wide')}
  ${btn('reset','Reset plan and delete stored data','btn wide')}`)
 }
@@ -968,7 +968,7 @@ document.addEventListener('change',e=>{
 document.addEventListener('submit',e=>{
  e.preventDefault()
  const f=e.target,d=new FormData(f),v=k=>d.get(k),i=+f.dataset.index
- if(f.id==='coach-send'||f.id==='worklog')return
+ if(f.id==='pace-send'||f.id==='coach-send'||f.id==='worklog')return
  if(f.id==='shelf-size'){applySize(f.dataset.key,null);return}
  if(f.id==='importWM'){parseWalmart(f);return}
  if(f.id==='confirmWM'){commitWalmart(f);return}
@@ -1063,6 +1063,7 @@ function resume(){
  }catch{p=defaults();spot=null;saved=false;listLocation();syncPurchases();plan=plans(p)[0]||[]}
 }
 function openLocationLink(){
+ if(location.hash==='#pace')PaceAI.open()
  if(location.hash==='#coach')PaceCoach.open()
  if(location.hash==='#workout-chat')PaceCoach.open(true)
  if(location.hash==='#menus')openMenus()

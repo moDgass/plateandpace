@@ -171,6 +171,7 @@ const PaceCoach=(()=>{
    <div class="guide-welcome"><div class="guide-mark" aria-hidden="true">${ic(d.only?'Workouts':'Meals',24)}</div><div><span class="eyebrow">Pace · ${d.only?'Workout guide':'Plan together'}</span>
    <h3>${d.only?'Let’s build your session.':'Make this plan yours.'}</h3></div>
    <div class="guide-track"><i style="width:${Math.round(progress*100/stepsNow.length)}%"></i></div></div>
+   ${!last&&PaceAI.available()?`<button type="button" class="pace-switch" data-pace="open${d.only?'-workout':''}">${ic('spark',20)}<span><b>Chat with Pace AI</b><small>Ask questions or change your plan in your own words</small></span>${ic('next',18)}</button>`:''}
    <div class="dialogue" aria-live="polite">${last?'<div class="saying">'+esc(last[0])+'</div><p class="reply">'+esc(last[1])+'</p>':'<p>'+copy+'</p>'}
    <h3>${q}</h3></div>
    ${step==='basis'?'<p class="fine">Use a quarter of a $4 bag? That’s $1 of food eaten. At checkout you still pay $4 for the bag.</p>':''}

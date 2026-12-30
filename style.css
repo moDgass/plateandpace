@@ -757,4 +757,62 @@ select{max-width:100%;text-overflow:ellipsis}
 .coach-edit[open] .coach-fields .hint{display:none}
 #coach textarea{min-height:3.4em}
 #prefs .checks{grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr))}
+/* Conversational planner. The composer stays within reach as proposals grow. */
+.pace-switch{border:1px solid #d9d1ff;color:#413779;background:#f1edff;border-radius:16px;display:grid;grid-template-columns:auto 1fr auto;text-align:left;padding:12px 15px;gap:12px;line-height:1.32}
+.pace-switch:hover{background:#e8e2ff}
+.pace-switch b{font-size:1.02rem}
+.pace-switch small{display:block;font-weight:480;font-size:.84rem;margin-top:3px}
+dialog:has(#pace-chat){width:min(96%,560px);max-height:95dvh;box-shadow:0 25px 90px #082b2550}
+dialog:has(#pace-chat) .bar{padding:15px 21px 1px;background:#103f33;color:white;border:0}
+dialog:has(#pace-chat) .close{background:#ffffff20;color:#fff}
+dialog:has(#pace-chat) .inside{display:block;padding:0}
+#pace-chat{display:grid;grid-template-rows:auto minmax(124px,1fr) auto;height:min(690px,95dvh - 53px);min-height:325px;--pad:21px}
+.pace-top,.pace-top span,.pace-buttons{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pace-top{background:#103f33;color:#d3ffa1;justify-content:space-between;font-weight:550;font-size:.86rem;padding:0 var(--pad) 10px}
+.pace-top button{color:white;font-weight:550;text-decoration:underline;text-underline-offset:3px;min-height:34px;font-size:.85rem}
+#pace-thread{min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:var(--pad);background:linear-gradient(165deg,#f1fae8,#f9faf7 45%);scrollbar-width:thin}
+#pace-thread:focus-visible{outline-offset:-3px}
+#pace-intro h3{color:#113d2e;font-size:clamp(1.5rem,5vw,1.83rem);margin:14px 0 6px}
+#pace-intro p{color:#445d50;line-height:1.45}
+.pace-examples{display:grid;gap:8px;margin-top:19px;justify-items:start}
+.pace-examples button{text-align:left;justify-content:start;background:white;padding:11px 14px;border-radius:15px;min-height:43px}
+.pace-examples button:hover{background:#164935}
+.pace-message{width:fit-content;max-width:94%;background:#fff;border:1px solid var(--border);padding:11px 15px;margin:0 0 12px;border-radius:17px 17px 17px 4px;line-height:1.47;font-size:.97rem;white-space:pre-wrap}
+.pace-message b{display:block;font-size:.78rem;font-weight:670;margin-bottom:3px}
+.pace-message.bot b{color:var(--green)}
+.pace-message.mine{margin-left:auto;background:#eae5ff;color:#393172;border-color:#ddd5ff;border-radius:17px 17px 4px 17px}
+.pace-message.local{color:#2d5135;background:#edf7e9;border-color:#d8ebce}
+.pace-review{padding:15px 17px;border:1px solid #bad4ab;background:white;border-radius:19px}
+.pace-review .eyebrow{display:inline-block;background:#dcf6bc;color:#1f482c;padding:5px 10px;border-radius:18px}
+.pace-review h4{font:650 1.28rem/1.2 Tight,Inter,sans-serif;color:#124531;letter-spacing:-.025em;margin:14px 0 3px}
+.pace-review dl{display:grid;gap:0;margin:0 0 9px}
+.pace-review dl>div{display:grid;grid-template-columns:minmax(87px,34%) 1fr;gap:12px;padding:7px 0;font-size:.9rem;border-bottom:1px solid #e4eae2}
+.pace-review dt{color:#53675c}
+.pace-review dd{margin:0;font-weight:570}
+.pace-warn{color:#774012;background:#fff2da;padding:8px 10px;margin:8px 0;border-radius:10px;font-size:.87rem}
+.pace-buttons{margin:13px 0 8px}
+.pace-buttons button{min-height:44px;font-size:.94rem;padding:10px 14px}
+#pace-send{padding:9px var(--pad) 14px;gap:8px;border-top:1px solid var(--border);background:white}
+#pace-send .compose{padding:8px 9px 8px 14px}
+#pace-input{color:var(--ink);font:inherit;font-size:16px;line-height:1.35;min-height:2.7em;resize:none;border:none;padding:0;min-width:0;flex:1;outline:none}
+#pace-send .compose button{border-radius:20px;min-width:90px;width:auto;gap:4px;font-size:.86rem;padding:0 12px}
+#pace-disclose,.pace-review small,#pace-sharing{font-size:.82rem;display:block;line-height:1.42;color:#4c6255}
+#pace-sharing summary{font-weight:600;color:#225a41;padding:3px 0}
+#pace-sharing[open]{max-height:19dvh;overflow:auto}
+#pace-sharing p{margin:4px 0}
+#pace-sharing pre{white-space:pre-wrap;font:inherit;line-height:1.55;margin:6px 0;border-radius:12px;padding:9px;background:#eef5ea}
+#pace-state{color:#42376a;font-weight:560;font-size:.9rem}
+#pace-state:empty{display:none}
+@media(prefers-reduced-motion:no-preference){.pace-message,.pace-review{animation:pace-enter .25s ease both}}
+@media(max-width:560px){
+ #pace-chat{--pad:14px}
+ dialog:has(#pace-chat){border-radius:20px}
+ dialog:has(#pace-chat) .bar{padding:11px 15px 0}
+ .pace-review{padding:11px 12px}
+ .pace-review dl>div{gap:8px}
+ .pace-switch{padding:10px 12px}
+ #pace-send .compose button{min-width:78px;padding:0 9px}
+ #pace-send .compose button svg{display:none}
+ .pace-buttons .btn{font-size:.88rem;padding:9px 12px}
+}
 .snapshot-note{padding:7px 12px;text-align:center;background:#e6f2e8;color:#244535;font-size:.84rem;line-height:1.5}.snapshot-note a{text-decoration:underline;text-underline-offset:2px}
