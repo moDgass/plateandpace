@@ -190,8 +190,9 @@ function shoppingSearch(q='',r=null){
  selectedOutlet=r;shopQuery=q;shopListOnly=false;pricedOnly=false;priceBranch='';pageSize=20;go('Shop');loadStock()
 }
 function searchView(){
- const n=shoppingEntries().length
+ const n=PaceWeek.active()?groceryNeeds().length:shoppingEntries().length
  return heading('Find a product','Compare the same package near '+city()+'.',btn('area',ic('pin',16)+'Change location','btn subtle')+btn('compare',ic('bag',16)+'Compare list'+(n?' · '+n:''),'btn dark'))+`
+ ${PaceWeek.active()?PaceWeek.shopLink():''}
  <section class="finder"><label for="stockQuery">Name, brand, size or barcode</label>
  <div class="searchBar"><input id="stockQuery" type="search" autocomplete="off" maxlength="90" placeholder="Try Doritos, milk or a UPC" value="${textClean(shopQuery)}">
  ${btn('stockClear','Clear','btn')}</div>

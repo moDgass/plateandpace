@@ -22,7 +22,9 @@ const PaceSetup=(()=>{
   stop()
   d={...PaceCoach.seed(),step:returning?-1:0,local:!PaceAI.available(),backToReview:false,locationData:null,
     useDefaults:!p.custom||!!p.sampleGoals,autoKind:!Journal.active()&&!p.custom,old:p,oldTraining:training,oldPoint:spot,
-    period:'day',amount:p.budget/100,answer:'',trainingChosen:false}
+    firstDay:PaceWeek.localDate(),sessions:PaceWeek.trainingCount()||3,period:PaceWeek.budget(p)<=1000000?'week':'day',amount:(PaceWeek.budget(p)<=1000000?PaceWeek.budget(p):p.budget)/100,answer:'',trainingChosen:false}
+  if(!p.custom)d.p.basis='cart'
+  if(PaceWeek.active()&&!PaceWeek.trainingCount())d.workout=false
   d.t.gear={...training.gear}
   d.baseT={...training,gear:{...training.gear}}
   d.p.activity=p.activity??null
@@ -45,11 +47,11 @@ const PaceSetup=(()=>{
   d.point=point;d.found=[]
  }
  function stagedPrefs(){
-  const x={...d.p,veg:d.p.diet==='vegetarian',custom:true,sampleGoals:d.useDefaults}
+  const x={...d.p,prices:{...d.p.prices},weekBudget:Math.round(d.amount*100)*(d.period==='week'?1:7),veg:d.p.diet==='vegetarian',custom:true,sampleGoals:d.useDefaults}
   if(x.basis==='cart')delete x.checkoutCap
   if(d.point!==spot){
    Object.assign(x,{area:-1,shop:0,prices:{},fee:0,productPrices:{},buyCost:0,buyMissing:0})
-   for(const k of ['packageChoices','groceryStore','groceryMode','checkedPrices','ingredientChoices'])delete x[k]
+   for(const k of ['weekAuto','packageChoices','groceryStore','groceryMode','checkedPrices','ingredientChoices'])delete x[k]
   }
   if(!same(x.avoid,p.avoid)||!same(x.skips,p.skips)||PP.dietOf(x)!==PP.dietOf(p)){
    delete x.packageChoices;delete x.ingredientChoices
@@ -63,7 +65,7 @@ const PaceSetup=(()=>{
   if(d.point===spot)return compute()
   const prior={spot,p,places,nearShop,baseMenuCount,goods:{...goods},gyms:gyms.slice(),meals:meals.slice(),menus:[...PP.nearbyMenu],extras:PP.extras.slice()}
   try{
-   p=x;spot=d.point;PP.extras.length=0
+   p={...x};spot=d.point;PP.extras.length=0
    listLocation()
    x.buyMissing=shoppingEntries().length
    return compute()
@@ -114,16 +116,16 @@ const PaceSetup=(()=>{
  function startScreen(){
   return `<div class="setup-hero"><div class="setup-art" aria-hidden="true">${photo(43)}<span>${ic('Workouts',25)}</span></div>
    <span class="eyebrow">Meals &amp; workouts</span><h3>Hi, I’m Pace.</h3>
-   <p>What’s your main goal? I’ll help you plan meals and workouts around your budget and what’s nearby.</p></div>
+   <p>What’s your main goal? I’ll help you build seven days of meals, workouts and a grocery list around your budget and nearby stores.</p></div>
    <div class="goal-grid">${Object.entries(goals).map(([k,[title,icon,desc]])=>action('goal:'+k,ic(icon,22)+'<span>'+title+'<small>'+desc+'</small></span>','setup-goal'+(d.p.goal===k&&(d.seen.has('goal')||p.custom)?' selected':''))).join('')}</div>
-   <div class="setup-or">Or tell me about your day</div>
-   ${composer('Build muscle, $20/day, 30 min at home…',true)}`
+   <div class="setup-or">Or tell me about your week</div>
+   ${composer('Build muscle, $140/week, 30 min at home…',true)}`
  }
  function returning(){
   const t=totals(plan,p)
   return intro('spark','Welcome back.','You can keep going, ask me for a change, or walk through setup again.')+
-   (saved?'<div class="setup-saved">'+ic('Meals',23)+'<div><b>'+plan.length+' meals · '+money(p.budget)+'/day</b><small>'+esc(spot?.label||'Area not set')+' · '+t.facts[0]+' kcal · '+t.facts[1]+' g protein</small></div></div>':'')+
-   (Journal.active()?'<div class="setup-saved">'+ic('Workouts',23)+'<div><b>'+esc(routineName())+'</b><small>'+training.level+' · '+trainingTime(training)+'</small></div></div>':'')+
+   (saved?'<div class="setup-saved">'+ic('Meals',23)+'<div><b>'+(PaceWeek.active()?PaceWeek.all().length+' meals · '+money(PaceWeek.budget(p))+'/week':plan.length+' meals · '+money(p.budget)+'/day')+'</b><small>'+esc(spot?.label||'Area not set')+' · '+t.facts[0]+' kcal · '+t.facts[1]+' g protein</small></div></div>':'')+
+   (Journal.active()?'<div class="setup-saved">'+ic('Workouts',23)+'<div><b>'+esc(PaceWeek.workoutName())+'</b><small>'+training.level+' · '+trainingTime(training)+'</small></div></div>':'')+
    action('resume',saved?'Open my meal plan':'Open my workout','btn dark wide')+
    (saved&&Journal.active()?action('workout','Open my workout','btn wide'):'')+
    action('chat',ic('spark',17)+' Ask Pace about my plan','btn coach-cta wide')+action('restart','Review my setup','textbtn')
@@ -139,17 +141,17 @@ const PaceSetup=(()=>{
  }
  function budgetStep(){
   const x=d.p
-  return intro('wallet','What’s your food budget?','Give me a daily or weekly amount for everyone you cook for.')+
+  return intro('wallet','What’s your weekly budget?','Include everyone you cook for. I’ll combine groceries across seven days and count each package once.')+
    placeBand()+
    '<div class="split">'+field('budget','Food budget ($)',d.amount,.01,10000,.01)+opt('period','Budget period',[['day','Daily'],['week','Weekly']],d.period)+'</div>'+
-   '<div class="setup-chips">'+[[15,'day'],[25,'day'],[140,'week']].map(([v,k])=>action('budget:'+v+':'+k,'$'+v+'/'+k,'coach-option')).join('')+'</div>'+
-   '<div id="daily-budget" role="status"></div><fieldset class="setup-basis"><legend>How should I count spending?</legend>'+
-   [['portion','Food eaten today','Use ¼ of a $4 bag and count $1.'],['cart','Full checkout','Buy the bag today and count all $4.']].map(([v,n,h])=>'<label><input type="radio" name="basis" value="'+v+'" '+(x.basis===v?'checked':'')+'><span>'+n+'<small>'+h+'</small></span></label>').join('')+'</fieldset>'+
-   note('Both include restaurant orders. Weekly budgets are divided by seven.')+composer('I can spend $100 per week. Count whole grocery packages.')
+   '<div class="setup-chips">'+[[70,'week'],[100,'week'],[140,'week']].map(([v,k])=>action('budget:'+v+':'+k,'$'+v+'/'+k,'coach-option')).join('')+'</div>'+
+   '<div id="daily-budget" role="status"></div><label>Week starts<input type="date" name="firstDay" required value="'+d.firstDay+'"></label><fieldset class="setup-basis"><legend>How should I count spending?</legend>'+
+   [['portion','Food eaten','Use ¼ of a $4 bag and count $1.'],['cart','Full checkout','Count the full $4 when buying the bag.']].map(([v,n,h])=>'<label><input type="radio" name="basis" value="'+v+'" '+(x.basis===v?'checked':'')+'><span>'+n+'<small>'+h+'</small></span></label>').join('')+'</fieldset>'+
+   note('I check the full weekly checkout, including restaurant orders. Choose Food eaten to also limit the value of portions used.')+composer('I can spend $100 per week. Count whole grocery packages.')
  }
  function mealStep(){
   const x=d.p,z=area()
-  return intro('Meals','What do you enjoy eating?','Pick a typical day. I’ll use your preferences to rank meals and keep exclusions in place.')+
+  return intro('Meals','What do you enjoy eating?','I’ll vary meals through the week, use your preferences to rank meals and keep exclusions in place.')+
    '<div class="split">'+opt('count','Meals per day',[[2,'Lunch + dinner'],[3,'Three meals'],[4,'Three + snack']],x.count)+field('people','Cooking for',x.people,1,20)+'</div>'+
    '<div class="split">'+opt('style','Eating out',[['home','Cook at home'],['mix','One meal out'],['out','Two meals out']],x.style)+select('diet','Diet',Object.entries(PP.diets),x.diet)+'</div>'+
    (z.brands.length?'<div id="setup-brand">'+select('favorite','Nearby favorite · within 15 mi',[['Any','No preference'],...z.brands.map(v=>[esc(v),esc(v)])],x.favorite)+'</div>':note('There are no supported restaurant meals nearby for this area. I’ll focus on home recipes.'))+
@@ -175,17 +177,17 @@ const PaceSetup=(()=>{
  }
  function trainingStep(){
   const t=d.t,z=area()
-  return intro('Workouts','How do you want to train?','I’ll fit the session to your experience, equipment and available time.')+
+  return intro('Workouts','How do you want to train?','I’ll fit each session to your experience, equipment and available time.')+
    '<div class="split">'+opt('place','Training location',[['Home','At home'],['Gym','At a gym'],['none','Meals only']],d.workout?t.place:'none')+
    opt('levelTrain','Experience',levels,t.level)+'</div>'+
    '<div id="setup-training">'+
    '<div id="setup-club">'+(z.clubs.length?opt('gym','Choose a nearby gym',z.clubs.map(c=>[c.i,esc(c.name)+' · '+c.dist.toFixed(1)+' mi']),t.gym):'')+
    '<div id="setup-machines">'+gymEquipment(t.gym)+'</div></div>'+
-   '<div class="split">'+opt('kind','Training style',['Strength','Calisthenics','Aerobic','Mixed'],t.kind)+
+   opt('sessions','Workouts per week',[1,2,3,4,5,6,7].map(n=>[n,n+' workout'+(n===1?'':'s')+' · '+(7-n)+' rest days']),d.sessions)+'<div class="split">'+opt('kind','Training style',['Strength','Calisthenics','Aerobic','Mixed'],t.kind)+
    opt('mins','Time available',[...new Set([...defaultMinutes,t.mins,0])].sort((a,b)=>(a||999)-(b||999)).map(v=>[v,v?v+' minutes':'No time limit']),t.mins)+'</div>'+
    '<div class="split">'+opt('split','Routine',[['full','Full body'],['upper','Upper / lower'],['push','Push / pull']],t.split)+opt('figure','Exercise guide',guides,t.figure)+'</div>'+
    '<fieldset id="setup-home"><legend>Home equipment</legend><div class="checks">'+selected('home',[4,11,19,20].map(i=>[i,machines[i]]),t.homeGear)+'</div></fieldset>'+
-   note('Full body alternates sessions every other day. Leave equipment unchecked for bodyweight exercises.')+'</div>'+
+   note('I’ll alternate sessions and space out rest days. You can move them later. Leave equipment unchecked for bodyweight exercises.')+'</div>'+
    composer('I’m an intermediate lifter with 45 minutes. I prefer upper and lower days.')
  }
  function makeTraining(){
@@ -197,38 +199,14 @@ const PaceSetup=(()=>{
   t.effort=t.level===training.level?training.effort:t.level==='Beginner'?'easy':'hard'
   return t
  }
- function bestMealPlan(x){
-  const options=plans(x)
-  // Honor food filters first, then the budget. For muscle goals prefer
-  // a day that reaches the user's protein target when fits are comparable.
-  if(!options.length)return []
-  const first=totals(options[0],x),enoughProtein=x.goal==='muscle'||x.goal==='gain'
-  const wants=x.style==='home'?0:x.style==='out'?2:1
-  const within=options.filter(r=>{
-   const z=totals(r,x)
-   return z.used<=x.budget&&!(x.basis==='portion'?z.portionMissing:z.missing||z.unpriced)&&
-    Math.abs(z.facts[0]-x.cal)<=Math.max(.07*x.cal,Math.abs(first.facts[0]-x.cal))&&
-    z.facts[1]>=Math.min(x.protein,first.facts[1])*.95
-  })
-  if(!within.length)return options[0]
-  const hits=within.filter(r=>totals(r,x).facts[1]>=x.protein)
-  const pool=enoughProtein&&hits.length?hits:within
-  const picks=pool.filter(r=>r.filter(([i])=>meals[i].brand).length===wants)
-  const ordered=picks.length?picks:pool
-  return (wants&&x.favorite!=='Any'&&ordered.find(r=>r.some(([i])=>meals[i].brand===x.favorite)))||ordered[0]
- }
  function review(){
   const z=area(),x=stagedPrefs(),t=makeTraining()
   const section=(n,label,detail)=>'<div class="setup-line"><div><small>'+label+'</small><b>'+esc(detail)+'</b></div>'+action('edit:'+n,'Edit '+steps[n])+'</div>'
   const changed=d.point!==spot
   return inArea(x,()=>{
-   const rows=bestMealPlan(x),day=totals(rows,x),items=d.workout?routine(t):[]
-   const priceMissing=x.basis==='portion'?day.portionMissing:day.missing||day.unpriced
-   const foodRows=day.rows.map((r,i)=>'<div class="setup-dish">'+photo(r.i)+'<div><small>'+slots(x)[i]+(r.m.brand?' · '+esc(r.m.brand):' · Home')+'</small><b>'+esc(r.m.n)+(r.q===1?'':' × '+r.q)+'</b><small>'+Math.round(r.facts[0])+' kcal · '+Math.round(r.facts[1])+' g protein</small></div></div>').join('')
-   const club=z.clubs.find(c=>c.i===t.gym)
-   const week=d.period==='week'?' · '+money(Math.round(d.amount*100))+'/week':''
+   const calendar=PaceWeek.create(x,t,d.workout?d.sessions:0,d.firstDay)
+   const week=' · '+money(x.weekBudget)+'/week'
    const labels=[...x.avoid.map(k=>excludes[k]),...x.skips.map(k=>foodTags[k])]
-   const grocery=z.grocers.find(r=>r.shop||/^(walmart|kroger|aldi|target|whole foods|fresh thyme|meijer|publix|safeway)/i.test(r.name))||z.grocers[0]
    const foodInfo=[PP.diets[x.diet],x.people===1?'One person':'Cooking for '+x.people,
     x.likes.length?'Favor '+x.likes.map(k=>foodTags[k]).join(', '):'',
     labels.length?'Skip '+[...new Set(labels)].join(', '):'',x.style!=='home'&&x.favorite!=='Any'?'Prefer '+x.favorite:''].filter(Boolean).join(' · ')
@@ -237,9 +215,9 @@ const PaceSetup=(()=>{
    const summary=section(0,'Goal',goals[x.goal][0])+section(1,'Location',locationLabel)+
     section(2,'Budget',money(x.budget)+'/day'+week+' · '+costName)+section(3,'Food preferences',foodInfo)+
     section(4,d.useDefaults?'Sample targets':'Your targets',x.cal+' kcal · '+x.protein+' g protein')+
-    section(5,'Training',d.workout?[t.place,t.level,t.kind,trainingTime(t)].join(' · '):'Meals only')
-   const hasTraining=!d.workout||t.kind==='Aerobic'||items.some(m=>m.k)
-   d.preview=rows.length&&hasTraining?{x,t,rows}:null
+    section(5,'Training',d.workout?[d.sessions+' per week',t.place,t.level,t.kind,trainingTime(t)].join(' · '):'Meals only')
+   const hasTraining=!calendar||PaceWeek.checkTraining(calendar,t)
+   d.preview=calendar&&hasTraining?{x,t,calendar}:null
    const changes=changed&&(d.oldPoint||Object.keys(p.prices).length||p.buy||PP.extras.length||p.groceryStore||p.packageChoices||p.fee||training.done.length||Object.keys(training.gear).length)
    const resets=changes?'Changing areas clears local prices, store and gym selections, fees, custom dishes and extra items. ':''
    const sample=d.useDefaults?'Targets you didn’t enter are examples. Adjust them in Targets. ':''
@@ -247,23 +225,16 @@ const PaceSetup=(()=>{
     (d.point?.gps&&saved?notice('This GPS plan stays in the current tab. Your previously saved plan will not be overwritten.'):'')+
     (saved&&!d.point?.gps?notice('Creating this plan updates your saved meals on this device.'):'')+
     (Journal.active()&&d.workout?notice('This updates your saved workout settings and keeps your logged sets.'):'')+
-    (plan.some(([i])=>meals[i]?.custom)&&!changed?notice('Building a new day replaces the current custom dishes.'):'')
-   const cost=!rows.length?'':`<div class="setup-stats"><div><small>${costName}</small><strong>${money(day.used)}${priceMissing?'+':''}</strong></div><div><small>Calories</small><strong>${day.facts[0]}</strong></div><div><small>Protein</small><strong>${day.facts[1]} g</strong></div></div>`
-   return intro('check','Here’s your day.','Review your estimated costs and nutrition before I create the plan.')+
-    (rows.length?cost+
-     (day.used>x.budget?notice(money(day.used-x.budget)+' over your daily budget. Try a different meal mix or budget.'):'')+
-     (priceMissing?notice('Some items are unpriced. The cost shown is incomplete.'):'')+
-     (x.checkoutCap&&x.basis==='portion'&&day.checkout>x.checkoutCap?notice('The full checkout exceeds your separate limit.'):'')+
-     (day.facts[1]<x.protein?notice((x.protein-day.facts[1])+' g short of the protein target.'):'')+
-     (x.style!=='home'&&!day.rows.some(r=>r.m.brand)?note('I used home recipes because nearby options were not a close fit.'):'')+
-     '<div class="setup-dishes">'+foodRows+'</div>'+note(sample+'Daily targets are per person. Costs can include reference prices.')+
-     (grocery?note('Nearby groceries · '+esc(grocery.name)+' · '+grocery.d.toFixed(1)+' mi. Check prices in Groceries.'):''):
+    (PaceWeek.all().some(([i])=>meals[i]?.custom)&&!changed?notice('Building a new week replaces the current custom dishes.'):'')
+   return intro('check','Here’s your week.','Expand a day to see your meals and exercises. Review the grocery list before you create the plan.')+
+    (calendar?PaceWeek.overview(calendar,x,t)+note(sample+'Nutrition is per person. Home groceries cover everyone you cook for. Restaurant orders are for one. Prices are estimates unless sourced and can change.')+
+     (x.style!=='home'&&!calendar.days.flat().some(([i])=>meals[i].brand)?note('I used home recipes because nearby orders weren’t a close fit.'):''):
      notice('I couldn’t fill every meal with these filters. Edit Meals or try fewer meals. Your exclusions are still in place.'))+
-    (!hasTraining?notice('I couldn’t build this session with the selected equipment. Try another routine or equipment list.'):'')+
-    (items.length?'<div class="setup-routine"><div class="between"><b>'+ic('Workouts',20)+esc(routineName(t))+'</b>'+action('edit:5','Edit')+'</div>'+
-     note(esc(t.place==='Gym'?(club?.name||'My gym'):'At home')+' · '+esc(trainingTime(t)))+
-     '<details><summary>See '+items.length+' workout blocks</summary>'+items.map(m=>'<div class="between"><span>'+esc(m.name)+'</span><b>'+(m.k?m.sets+' × '+repRange(m,t).join('–'):m.time+' min')+'</b></div>').join('')+'</details></div>':'')+
+    (!hasTraining?notice('I couldn’t build every session with this equipment. Try another routine or equipment list.'):'')+
     '<div class="setup-summary">'+summary+'</div>'+alerts+
+    (!saved&&!d.point?.gps&&(!PP.extras.length||changed)?check('saveWeek','yes','Save meals, grocery list and training days in this browser',false):'')+
+    (d.workout&&!Journal.active()?check('saveRoutine','yes','Save workout settings and history in this browser',false):'')+
+    note('Saving is optional. Anyone using this browser can see saved plans. Exact GPS and gym information stay out of storage. Manage saving in Privacy and Workout history.')+
     (labels.length||d.caution?notice('Check labels and cross-contact with the provider. These preferences cannot verify allergy safety.'):'')+
     (d.caution?'<label class="check"><input type="checkbox" name="safety" required>I checked my exclusions and will confirm ingredients separately.</label>':'')
   })
@@ -271,15 +242,18 @@ const PaceSetup=(()=>{
  function finish(){
   if(!d.preview)return
   if(d.old!==p||d.oldTraining!==training||d.oldPoint!==spot){announce('The active plan changed. Please reopen setup to review it.');return}
-  const {x,t,rows}=d.preview
+  const {x,t,calendar}=d.preview
+  const opts=new FormData(targetNode())
   if(d.point!==spot)setArea(-1,d.point,true,true)
-  if(d.workout){training=t;Journal.persist()}
-  p=x;plan=rows;variants=[];syncPurchases();persist()
+  if(d.workout)training=t
+  if(!spot?.gps&&opts.has('saveWeek'))saved=true
+  if(d.workout&&opts.has('saveRoutine'))Journal.enable()
+  p=x;setShoppingSource();syncPurchases();PaceWeek.install(calendar);rememberChecked();persist();Journal.persist()
   const workout=d.workout
   stop()
   view='Meals';render();window.scrollTo(0,0)
-  modal('Pace AI',`<div class="setup-done">${intro('check','Your day is ready.',workout?'Open your meal plan or start your workout. You can ask me for changes any time.':'Open your meal plan or ask me to adjust it.')}
-   ${action('meals','View meal plan '+ic('arrow',17),'btn dark wide')}${workout?action('workout','View workout','btn wide'):''}${action('chat',ic('spark',17)+' Ask Pace AI','btn coach-cta wide')}
+  modal('Pace AI',`<div class="setup-done">${intro('check','Your week is ready.',workout?'Explore all seven days or start your first workout. You can ask me for changes any time.':'Open your meal plan or ask me to adjust it.')}
+   ${action('meals','View my week '+ic('arrow',17),'btn dark wide')}${btn('cart','Weekly grocery list','btn wide')}${workout?action('workout','View workout','btn wide'):''}${action('chat',ic('spark',17)+' Ask Pace AI','btn coach-cta wide')}
    ${note((saved?'Meal saving is on.':'Meals stay in this tab unless you enable saving.')+(workout?(Journal.active()?' Workout saving is on.':' Workout saving is separate.') :''))}</div>`)
  }
  function paint(){
@@ -288,9 +262,9 @@ const PaceSetup=(()=>{
   const previous=h<=0?'':action('back','Back')
   const link=action('chat','Ask Pace')+' '+action('exit','Skip setup')
   const forward=opening?(back?action('return','Back to review'):link):
-   reviewing?(d.preview?next('Create my plan'):action('edit:3','Edit meal preferences','btn dark')):
+   reviewing?(d.preview?next('Create my week'):action('edit:3','Edit meal preferences','btn dark')):
    h===1&&!d.point?action('noarea','Continue without location'):
-   next(back?'Update preview':h===5?'Preview my plan':h===1?'Use this area':h===4&&d.useDefaults?'Use sample targets':'Continue')
+   next(back?'Update preview':h===5?'Preview my week':h===1?'Use this area':h===4&&d.useDefaults?'Use sample targets':'Continue')
   const msg=d.answer?'<div class="setup-reply" role="status">'+ic('spark',16)+'<span>'+esc(d.answer)+'</span></div>':''
   d.answer=''
   modal('Pace AI',`<div id="pace-welcome" data-step="${h}">
@@ -317,7 +291,7 @@ const PaceSetup=(()=>{
  function budgetText(f){
   const value=+f.elements.budget.value,weekly=f.elements.period.value==='week'
   const n=Math.floor(Math.round(value*100)/(weekly?7:1))
-  $('#daily-budget').textContent=n>0&&value<=10000?money(n)+' per day'+(weekly?' · weekly amount ÷ 7':''):'Enter a valid daily amount.'
+  $('#daily-budget').textContent=n>0&&value<=10000?money(n)+' per day'+(weekly?' · daily average':' · '+money(n*7)+' per week'):'Enter a valid daily amount.'
  }
  function showBrand(f){
   const box=$('#setup-brand')
@@ -339,7 +313,7 @@ const PaceSetup=(()=>{
    estimate(f)
    if(f.dataset.estimate!=='applied'){$('#calc').open=true;announce('Check the estimator inputs or edit the targets manually.');return false}
   }
-  const required=({2:['budget'],3:['people'],4:['cal','protein']})[h]||[]
+  const required=({2:['budget','firstDay'],3:['people'],4:['cal','protein']})[h]||[]
   for(const k of required)if(!f.elements[k].validity.valid){
    if(validate){f.elements[k].reportValidity();return false}
    return true
@@ -347,7 +321,7 @@ const PaceSetup=(()=>{
   if(h===2){
    const amount=Number(v('budget')),period=v('period'),n=Math.floor(Math.round(amount*100)/(period==='week'?7:1))
    if(!n){if(validate)announce('Please enter at least one cent per day.');return !validate}
-   d.amount=amount;d.period=period;x.budget=n;x.basis=v('basis')
+   d.firstDay=v('firstDay')||d.firstDay;d.amount=amount;d.period=period;x.budget=n;x.basis=v('basis')
   }
   if(h===3){
    x.count=+v('count');x.people=+v('people');x.style=v('style');x.diet=v('diet')
@@ -364,7 +338,7 @@ const PaceSetup=(()=>{
   if(h===5){
    d.workout=v('place')!=='none'
    if(d.workout){
-    const split=v('split')
+    d.sessions=+v('sessions');const split=v('split')
     if(t.split!==split)t.phase=0
     Object.assign(t,{place:v('place'),kind:v('kind'),level:v('levelTrain'),split,mins:+v('mins'),figure:v('figure'),homeGear:all('home').map(Number)})
     if(t.place==='Gym'){
@@ -420,6 +394,8 @@ const PaceSetup=(()=>{
   const put=(obj,k,key=k,mark=key)=>{
    if(e[k]!=null&&!d.seen.has(mark)){obj[key]=e[k];d.seen.add(mark)}
   }
+  const sessions=PaceRules.frequency(message)??e.sessions
+  if(sessions!=null){d.workout=sessions>0;d.sessions=sessions||3;d.seen.add('sessions')}
   if(e.goal&&!d.seen.has('goal'))changeGoal(e.goal)
   for(const k of ['style','basis','diet','people','count'])put(x,k)
   if((e.daily||e.weekly)&&!d.seen.has('budget')){
@@ -446,7 +422,8 @@ const PaceSetup=(()=>{
  function acknowledgement(prefix){
   const v=d.p,t=d.t,keys=d.seen,parts=[]
   if(keys.has('goal'))parts.push(goals[v.goal][0])
-  if(keys.has('budget'))parts.push(money(v.budget)+'/day')
+  if(keys.has('sessions'))parts.push(d.workout?d.sessions+' workouts per week':'Meals only')
+  if(keys.has('budget'))parts.push(d.period==='week'?money(Math.round(d.amount*100))+'/week':money(v.budget)+'/day')
   if(keys.has('count'))parts.push(v.count+' meals')
   if(keys.has('diet'))parts.push(PP.diets[v.diet])
   if(keys.has('food')||keys.has('avoid'))parts.push('food preferences noted')

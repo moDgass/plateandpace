@@ -11,7 +11,7 @@ function marketCount(r){return Object.values(exactShop(r)).filter(v=>v>0||v?.pri
 function clearComparison(){
  delete p.packageChoices
  marketGeneration++;listRefresh=null;resetItems();marketNotes.clear();cartEdits.clear();branches.clear();focusBranch=null;localOnly=false
- delete p.groceryStore;delete p.groceryMode;delete p.checkedPrices
+ delete p.weekAuto;delete p.groceryStore;delete p.groceryMode;delete p.checkedPrices
 }
 function webListing(b,z,sku){
  return 'https://www.'+(b==='a'?'aldi.us':'instacart.com')+'/landing?postal_code='+z+'&product_id='+sku+'&retailer_id='+(b==='a'?12:b==='w'?1487:b==='f'?377:58)
@@ -70,7 +70,7 @@ function cartPack(r,k,mode,includeSwap=false){
 function setCatalogPack(a,r,k){
  const g=cartPack(r,k,p.groceryMode)
  a[11]=1;a[10]=0
- if(g.cost==null){a.unpriced=true;return}
+ if(g.cost==null){if(!p.weekAuto)a.unpriced=true;return}
  a[1]=g.name;a[2]=g.manual?(priceSource(r,k).cost??standardGoods[k][2]):g.cost;a[3]=g.yieldN;a.retail=g
  if(k==='rice'&&branchType(r)==='a'&&p.groceryMode!=='web'){a[4]=135;a[5]='g cooked'}
  if(k==='eggs'){a[0]='Large eggs';a[6]=72;a[7]=6.3;a[8]=.4;a[9]=4.8}
@@ -79,7 +79,7 @@ function storeRows(){
  return places.filter(r=>r.type==='Groceries'&&r.d<=limit&&!/fuel center|gas station/i.test(r.name))
 }
 function groceryNeeds(){
- return Object.entries(totals(plan,p).basket).filter(([k,n])=>n>0&&!p.pantry.includes(k)).concat(shoppingEntries().map(([k,x])=>[k,x.qty]))
+ return Object.entries(PaceWeek.basket().basket).filter(([k,n])=>n>0&&!p.pantry.includes(k)).concat(shoppingEntries().map(([k,x])=>[k,x.qty]))
 }
 function groceryQuote(r,mode,needs=groceryNeeds()){
  const lines=needs.map(([k,n])=>{
@@ -111,7 +111,7 @@ function chooseMarket(id,mode){
  if((!old||p.groceryMode==='web')&&Object.keys(goods).some(k=>p.prices[k]!=null)&&!confirm('Replace your edited package prices with this comparison?'))return
  groceryEdits()
  if(old!==r||(p.groceryMode||"local")!==mode)delete p.packageChoices
- p.groceryStore=storeId(r);p.shop=r.shop||0;p.groceryMode=mode
+ delete p.weekAuto;p.groceryStore=storeId(r);p.shop=r.shop||0;p.groceryMode=mode
  for(const k of Object.keys(goods))delete p.prices[k]
  if(mode==='local')Object.assign(p.prices,cartEdits.get(storeId(r))||{})
  setShoppingSource();syncPurchases();variants=[];rememberChecked();persist();go('Meals');cart()
@@ -252,7 +252,7 @@ function compareView(){
   const b=branchType(r)
   if(b)(groups[b]??=[]).push(r)
  }
- const top=heading('Compare stores','Groceries near '+city()+'. Straight-line distance, before taxes and fees.',btn('area',ic('pin',16)+'Change location','btn subtle')+btn('cart',ic('bag',16)+'Shopping list','btn dark'))
+ const top=heading('Compare stores',(PaceWeek.active()?'Weekly groceries near ':'Groceries near ')+city()+'. Straight-line distance, before taxes and fees.',btn('area',ic('pin',16)+'Change location','btn subtle')+btn('cart',ic('bag',16)+'Shopping list','btn dark'))
  const extra=shoppingEntries().length
  const intro=searchInvite()+walmartInvite()+`<div class="compareIntro"><div><h2>${n?n+' item'+(n===1?'':'s')+' to buy':'No groceries to buy'}</h2>
  <p>${n?'Whole packages for '+p.people+' at home · pantry excluded.':'Add staples, choose a meal to cook, or uncheck pantry items in your list.'}</p></div>

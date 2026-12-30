@@ -238,7 +238,7 @@ function info([i,q],p){
  }
  return {i,q,m,items,facts,incomplete,cost:Math.round(cost)}
 }
-function totals(plan,p){
+function totals(plan,p,added=typeof PaceWeek==='undefined'?extras:PaceWeek.extras()){
  const rows=plan.map(x=>info(x,p)),basket={},facts=[0,0,0,0]
  let portion=0,orders=0,packages=0
  for(const row of rows){
@@ -256,7 +256,7 @@ function totals(plan,p){
  }
  packages+=p.buyCost||0
  let additions=0,missing=0
- for(const item of extras){
+ for(const item of added){
   facts.forEach((_,i)=>facts[i]+=item.facts[i])
   if(item.cost==null)missing++
   else additions+=item.cost
@@ -277,7 +277,7 @@ function plans(p){
  // Enumerate all lunch/dinner pairs. For longer days keep a diverse shortlist of partial days.
  // Per-person nutrition, group groceries, pantry supplies and whole-pack rounding mirror totals().
  const labels=slots(p),cart=p.basis==='cart',wanted=p.style==='mix'?1:p.style==='out'?2:0
- const base=totals([],p),goalC=Math.max(1,p.cal-base.facts[0]),goalP=Math.max(1,p.protein-base.facts[1])
+ const base=totals([],p,p.weeklyPool?[]:undefined),goalC=Math.max(1,p.cal-base.facts[0]),goalP=Math.max(1,p.protein-base.facts[1])
  const keys=Object.keys(goods),idx=new Map(keys.map((k,j)=>[k,j]))
  const cost=keys.map(k=>p.pantry.includes(k)?0:price(k,p)),pack=keys.map(k=>packYield(k,p))
  const initial=keys.map(k=>base.basket[k]||0),totalShare=labels.length===2?2:labels.length===3?2.8:3.2
@@ -311,7 +311,7 @@ function plans(p){
     const c=left.c+right.c,pr=left.pr+right.pr,out=left.out+right.out,fav=left.fav||right.fav
     let spend=left.spend+right.pay
     for(const [k,v] of right.list)spend+=cost[k]*(Math.ceil((qty[k]+v)/pack[k])-Math.ceil(qty[k]/pack[k]))
-    const excess=Math.max(0,spend-p.budget)
+    const excess=p.weeklyPool?0:Math.max(0,spend-p.budget)
     const dc=Math.abs(Math.round(c)-goalC*fraction)/normC,dp=(Math.round(pr)-goalP*fraction)/normP
     const extra=left.extra+right.extra
     // Protect against large shortfalls. Protein over the target is a smaller tie-breaker.
@@ -335,7 +335,14 @@ function plans(p){
    }
   }
   const sorted=Array.from(results.values()).sort((a,b)=>a.score-b.score)
-  if(end)return sorted.slice(0,100).map(o=>o.rows)
+  if(end){
+   if(!p.weeklyPool)return sorted.slice(0,100).map(o=>o.rows)
+   // Retain affordable, diverse home menus even where many restaurants rank well.
+   const home=sorted.filter(o=>!o.out)
+   const low=home.filter(o=>Math.abs(o.c-p.cal)<=p.cal*.1&&o.pr>=p.protein*.9)
+    .sort((a,b)=>a.spend-b.spend||a.score-b.score)
+   return [...new Set([...sorted.slice(0,100),...home.slice(0,50),...low.slice(0,35)])].map(o=>o.rows)
+  }
   if(labels.length===2){pool=sorted;continue}
   // Retain low-cost shared-ingredient paths as well as the best nutrient matches.
   const low=sorted.slice().sort((a,b)=>a.spend-b.spend||a.score-b.score).slice(0,50)

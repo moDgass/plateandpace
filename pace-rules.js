@@ -4,7 +4,7 @@
 const PaceRules=(()=>{
  const foods='chicken beef fish salmon tuna turkey pork eggs beans yogurt cheddar pb rice oats pasta bread wraps bowls sandwich greens spinach avocado broccoli tomatoes corn banana berries potatoes tofu pizza'.split(' ')
  const enums={
-  basis:['portion','cart'],style:['home','mix','out'],goal:['maintain','muscle','gain','lose'],
+  period:['week'],basis:['portion','cart'],style:['home','mix','out'],goal:['maintain','muscle','gain','lose'],
   diet:['any','vegetarian','vegan','pescatarian','carnivore'],
   meal:['breakfast','lunch','dinner','snack','day'],prefer:['cheaper','protein','lighter','different'],
   mealDiet:['vegetarian','vegan','pescatarian','carnivore'],
@@ -12,7 +12,7 @@ const PaceRules=(()=>{
   split:['full','upper','push'],session:['first','second','next']
  }
  const lists={likes:foods,skip:foods,withFood:foods,withoutFood:foods,exclude:['dairy','egg','peanut','nuts','fish','soy','sesame','wheat','shellfish'],gear:['dumbbells','bench','bar','bands','none']}
- const ranges={daily:[.01,10000],weekly:[.07,10000],count:[2,4],people:[1,20],calories:[1,20000],protein:[1,1000],minutes:[15,180],sets:[1,2]}
+ const ranges={sessions:[0,7],daily:[.01,10000],weekly:[.07,10000],count:[2,4],people:[1,20],calories:[1,20000],protein:[1,1000],minutes:[15,180],sets:[1,2]}
  const match=(values,val)=>values.find(x=>typeof val==='string'&&x.toLowerCase()===val.trim().toLowerCase())
  function read(obj){
   if(!obj||typeof obj!=='object'||Array.isArray(obj))return null
@@ -48,6 +48,14 @@ const PaceRules=(()=>{
    &&/\b(?:explain|what(?:'s|’s| is| does| are)|difference|mean|compare|how (?:does|do|much)|why)\b/i.test(message)
    &&!/\b(?:switch|change|set|use|apply|make|move|swap|give me|update)\b/i.test(message)
  }
+ function frequency(message){
+  const s=message.toLowerCase()
+  if(/\b(?:meals only|no workouts?|skip workouts?)\b/.test(s))return 0
+  const words='zero one two three four five six seven'.split(' ')
+  const match=s.match(/\b([0-7]|one|two|three|four|five|six|seven)\s+(?:workouts?|sessions?|training days?|gym days?)\b|\b(?:train|work out|lift|gym)\s+(?:for )?([0-7]|one|two|three|four|five|six|seven)\s+(?:days?|times?)\b/)
+  const n=match?.[1]||match?.[2]
+  if(n)return Number.isInteger(Number(n))?Number(n):words.indexOf(n)
+ }
  function reconcile(raw,message){
   if(costQuestion(message))return {}
   const edits=read(raw)
@@ -64,7 +72,17 @@ const PaceRules=(()=>{
   }
   // Leave comparisons, questions and relative changes to the model.
   if(!/^(what|why|is|how|do|would|could i|can i)\b|\b(if|instead of|from|not|increase by|decrease by|more per|less per)\b/.test(s)){
+   const sessions=frequency(s)
+   if(sessions!=null)edits.sessions=sessions
+   if(/\b(?:plan (?:my |the |a |this )?week|(?:my |a |the )?(?:full |whole |entire )week(?: of| for| with|$)|weekly (?:meal |workout )?plan|(?:7|seven)[ -]day(?:s)?(?: of| meal| plan| workout))\b/.test(s))edits.period='week'
    const money=Array.from(s.matchAll(/(?:\$\s*|\b(?:spend|budget (?:of|to|is))\s*)(\d+(?:\.\d{1,2})?)\s*(?:dollars?|bucks?|usd)?\s*(?:(?:a|per|each|\/)\s*)?(week(?:ly)?|day|daily|wk)\b/g))
+   if(edits.period==='week'&&!money.length){
+    const amounts=[...s.matchAll(/\$\s*(\d+(?:\.\d{1,2})?)\b/g)]
+    if(amounts.length===1&&!/\b(?:daily budget|per day)\b/.test(s)){
+     delete edits.daily
+     edits.weekly=Number(amounts[0][1])
+    }
+   }
    const other=s.match(/\b(weekly|daily) (?:food |grocery )?budget\s*(?:(?:is|to|of|at)\s*)?\$?\s*(\d+(?:\.\d{1,2})?)\b/)
    if(money.length===1||!money.length&&other){
     const period=money[0]?.[2]||other[1],amount=Number(money[0]?.[1]||other[2])
@@ -84,5 +102,5 @@ const PaceRules=(()=>{
   }
   return read(edits)
  }
- return {foods,read,costQuestion,reconcile}
+ return {foods,read,costQuestion,reconcile,frequency}
 })()

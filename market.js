@@ -328,7 +328,7 @@ function placeOrder(i,d){
  m.n=mealName(m);m.serving=''
  if(d.get('confirmed'))m.how+=' Ingredients checked by you for this order.'
  if(cost!==orig.branch.price){m.branch.stamp='';m.branch.source='';m.branch.estimate='Your price'}
- if(slot==='extra')PP.extras.push({n:m.n,link:m.branch.nut,source:m.branch.source,where:m.brand,cost,facts:m.facts,note:quoteText(m.branch)+' · '+m.branch.factNote})
+ if(slot==='extra')PP.extras.push({weekDay:PaceWeek.index(),n:m.n,link:m.branch.nut,source:m.branch.source,where:m.brand,cost,facts:m.facts,note:quoteText(m.branch)+' · '+m.branch.factNote})
  else{m.code='entry'+meals.length;plan[+slot]=[meals.push(m)-1,1]}
  variants=[];go('Meals');toast('Added '+m.n+' for this session')
 }

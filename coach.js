@@ -71,6 +71,8 @@ const PaceCoach=(()=>{
  }
  function parse(raw,step,draft=d){
   const d=draft
+  const sessions=PaceRules.frequency(raw)
+  if(sessions!==undefined)d.sessions=sessions
   const s=raw.toLowerCase().replace(/\b(\d+)\s*(?:hours?|hrs?)\b/g,(_,n)=>Number(n)*60+' minutes').replace(/\bhalf an hour\b/g,'30 minutes').replace(/\b(?:an hour|one hour)\b/g,'60 minutes').replace(/[’]/g,"'").replace(/(\d),(\d{3})\b/g,'$1$2')
   const a=d.p,t=d.t,hit=new Set(),notes=[]
   const mark=(k,v)=>{hit.add(k);if(v)notes.push(v)}
@@ -93,7 +95,9 @@ const PaceCoach=(()=>{
    }
    const price=s.match(/\$\s*(\d+(?:\.\d+)?)|(?:budget(?: is| of)?|spend|under|up to|afford)\s*\$?(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:dollars?|bucks?|\s*\/\s*(?:day|week)|(?:a |per )(?:day|week)|daily|weekly)\b/)||(step==='budget'&&s.match(/^(\d+(?:\.\d+)?)$/))
    if(price){
-    const sum=Number(price[1]||price[2]||price[3]),weekly=/\b(week|weekly|wk)\b/.test(s.slice(Math.max(0,price.index-20),price.index+price[0].length+23))
+    const sum=Number(price[1]||price[2]||price[3]),after=s.slice(price.index+price[0].length),before=s.slice(Math.max(0,price.index-28),price.index)
+    const explicitDay=/^\s*(?:dollars?\s*)?(?:(?:a|per|each|\/)\s*)?(?:day|daily)\b/.test(after)||/\bdaily (?:food |grocery )?budget/.test(before)||/\b(?:day|daily)\b/.test(price[0])
+    const weekly=!explicitDay&&(d.period==='week'||/\b(?:week|weekly|wk)\b/.test(s))
     const daily=Math.floor(Math.round(sum*100)/(weekly?7:1))
     if(sum<=10000&&daily>0){set('budget',daily,money(daily)+'/day');d.period=weekly?'week':'day';d.amount=sum}
     else notes.push('Check the budget amount.')
@@ -213,7 +217,8 @@ const PaceCoach=(()=>{
    prefs(x,local)
    const f=$('#prefs')
    f.dataset.coach='yes'
-   if(d.period==='week'){f.elements.period.value='week';f.elements.budget.value=d.amount}
+   if(d.amount){f.elements.period.value=d.period;f.elements.budget.value=d.amount}
+   f.dataset.sessions=String(d.workout?d.sessions||PaceWeek.trainingCount()||3:0)
    if(x.activity!=null)f.elements.level.value=x.activity
    const changing=spot&&d.point!==spot
    f.insertAdjacentHTML('afterbegin',`<div class="coach-summary"><h3>${esc(d.point?.label||'No location selected')}</h3>
@@ -237,7 +242,7 @@ const PaceCoach=(()=>{
     const daily=Math.floor(Math.round(+v('budget')*100)/(v('period')==='week'?7:1))
     const filtered=data.getAll('skips').map(k=>foodTags[k]).concat(data.getAll('avoid').map(k=>excludes[k]))
     const likes=data.getAll('likes').map(k=>foodTags[k])
-    summary.innerHTML='<dl>'+pair('Budget',money(daily)+'/day · '+basis[v('basis')])+pair('Meals',styles[v('style')]+' · '+v('count')+' meals · '+(v('people')==='1'?'just me':'cook for '+v('people'))+(v('favorite')!=='Any'?' · '+v('favorite'):''))+
+    summary.innerHTML='<dl>'+pair('Budget',money(daily)+'/day · '+money(Math.round(+v('budget')*100)*(v('period')==='week'?1:7))+'/week · '+basis[v('basis')])+pair('Meals',styles[v('style')]+' · '+v('count')+' meals · '+(v('people')==='1'?'just me':'cook for '+v('people'))+(v('favorite')!=='Any'?' · '+v('favorite'):''))+
      pair('Food',PP.diets[v('diet')]+(likes.length?' · '+likes.join(', '):''))+pair('Skip',[...new Set(filtered)].join(', ')||'Nothing selected')+
      pair('Goal',goals[v('goal')]+(v('level')!==''?' · '+active[v('level')]:''))+
      pair('Targets',v('cal')+' kcal · '+v('protein')+' g protein')+

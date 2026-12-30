@@ -2,11 +2,11 @@
 
 [Use the live app](https://plateandpace.pages.dev/) · [Open the GitHub Pages preview](https://modgass.github.io/plateandpace/) · [Mohamed Gassama’s portfolio](https://modgass.github.io/)
 
-A meal planner that shows what you eat and what you buy. It combines a daily food budget, nutrition goals, nearby places and workouts. The cost of a portion can be much lower than the price of the packages you need to buy.
+Pace AI builds a week of meals, workouts and groceries around your food budget, nutrition goals, nearby stores and schedule.
 
 ## Start with a conversation
 
-[Start a new plan with Pace AI](https://plateandpace.pages.dev/#setup) or open the app from its home page. Pick your main goal or describe it in your own words. Choose an area, a daily or weekly budget, meal preferences, nutrition targets, and a training location and schedule. Review the meals, total spending and workout before selecting **Create my plan**. Returning users can resume their saved plan or go through the steps again.
+[Start a new plan with Pace AI](https://plateandpace.pages.dev/#week) or open the app from its home page. Pick your main goal or describe it in your own words. Choose an area, a daily or weekly budget, meal preferences, nutrition targets, and a training location and schedule. Pick a start date and how many days to train. Review the meals, total spending and workouts before selecting **Create my week**. Returning users can resume their saved plan or go through the steps again.
 
 Quick choices, city and ZIP searches, GPS, and the optional nutrition estimator work on the device. Using **Send to AI** during setup shares the typed response and setup step name with Cloudflare. Leave private details out of messages. The directory covers US locations. Nearby choices, prices and gym equipment vary by area.
 
@@ -17,6 +17,15 @@ Sending an AI message shares the text, up to two recent exchanges and a short pl
 [Plan with Pace](https://modgass.github.io/plateandpace/#coach) turns short phrases or quick choices into an editable meal and workout plan. Try “I live in Bloomington, IN. I spend $140 a week, like chicken and rice, skip dairy and lift at home.” Check the selections before applying them. The guide uses a local phrase matcher. It discards messages and sends no chat transcript to a server. Verify ingredients separately with food providers.
 
 Use the [workout guide](https://modgass.github.io/plateandpace/#workout-chat) to set a level, equipment, time and demonstration figure. Open a lift to see start and finish poses, change variations or log weight, reps and effort. Workout history offers editing, deletion and separate opt-in saving in this browser. The privacy reset clears both plans and workout history.
+
+## Plan and shop for seven days
+
+Try asking Pace to “Plan my week with $100 for groceries, home meals and three workouts.” A daily amount is multiplied by seven. A weekly amount is kept to the cent. The planner tries combinations of meals, checks nutrition each day and counts whole packages across the entire week. It shows budget overruns and nutrition gaps when preferences are hard to meet.
+
+- Choose a day to open its meals or workout. Swapping one meal updates the shared grocery list. Changing the overall budget or food preferences rebuilds the week.
+- Open **Full week** to expand each day and inspect portions, exercises and recovery days. Use **Workouts → Edit days** to move sessions.
+- **Grocery list** shows the packages needed after pantry items, plus orders and extra costs. **Shop with a checklist** tracks items picked up while keeping their cost in the total.
+- Pace favors nearby stores with more ingredient prices and compares costs for similar coverage. Partial coverage can include labeled estimates. Open **Compare stores** for branch quotes and price dates. Enter a shelf price where needed. Taxes, tips and fees are included only if you add them.
 
 ## Try a comparison
 

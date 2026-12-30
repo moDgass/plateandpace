@@ -135,10 +135,10 @@ function customSnack(){
  modal('Your own item','<form id="personal"><label>Food or drink<input name="title" maxlength="64" required></label><div class="split">'+['Calories','Protein (g)','Carbs (g)','Fat (g)'].map((l,j)=>field('f'+j,l,'',0,9999,.1)).join('')+'</div>'+field('price','Amount paid ($)','',0,2000,.01)+'<p class="fine">Enter totals for the portion you ate. Check all ingredients before adding.</p>'+submit('Add to today')+'</form>')
 }
 function appendFood(item){
- PP.extras.push(item);variants=[];go('Meals');toast('Added to today’s totals')
+ item.weekDay=PaceWeek.index();PP.extras.push(item);variants=[];go('Meals');toast('Added to your selected day')
 }
 function extraList(){
  return '<div class="between section-title"><h2>Snacks & drinks</h2>'+btn('market','＋ Find an item','textbtn')+'</div>'+
- (PP.extras.length?PP.extras.map((r,j)=>'<div class="panel extra"><div class="between"><b>'+r.n+'</b><b>'+(r.cost===null?'Unpriced':money(r.cost))+'</b></div><p class="fine">'+r.where+' · '+Math.round(r.facts[0])+' kcal · '+Math.round(r.facts[1])+' g protein<br>'+r.note+'</p><div class="links">'+(r.source?ext(r.source,'Price'):'')+(r.link?ext(r.link,'Nutrition'):'')+btn('remove:'+j,'Remove','textbtn')+'</div></div>').join(''):'<button class="findbar" data-do="market">'+ic('bag',20)+'Search brands, snacks or a UPC'+ic('next',16)+'</button>')
+ (PaceWeek.extras().length?PP.extras.map((r,j)=>(r.weekDay??0)!==PaceWeek.index()?'':'<div class="panel extra"><div class="between"><b>'+r.n+'</b><b>'+(r.cost===null?'Unpriced':money(r.cost))+'</b></div><p class="fine">'+r.where+' · '+Math.round(r.facts[0])+' kcal · '+Math.round(r.facts[1])+' g protein<br>'+r.note+'</p><div class="links">'+(r.source?ext(r.source,'Price'):'')+(r.link?ext(r.link,'Nutrition'):'')+btn('remove:'+j,'Remove','textbtn')+'</div></div>').join(''):'<button class="findbar" data-do="market">'+ic('bag',20)+'Search brands, snacks or a UPC'+ic('next',16)+'</button>')
 }
 

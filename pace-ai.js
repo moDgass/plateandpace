@@ -9,8 +9,8 @@ const PaceAI=(()=>{
  const goals={maintain:'Maintain weight',muscle:'Build muscle',gain:'Gain weight & muscle',lose:'Lose weight'}
  const txt=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;")
  const eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b)
- const snapshot=()=>({food:p,rows:plan,train:training})
- const stamp=()=>JSON.stringify([p,plan,training,PP.extras,spot?.label])
+ const snapshot=()=>({food:p,rows:plan,train:training,week:PaceWeek.snapshot()})
+ const stamp=()=>JSON.stringify([p,plan,training,PaceWeek.record(),PP.extras,spot?.label])
  const unpriced=(day,x)=>x.basis==='cart'?day.unpriced||day.missing:day.portionMissing
  const dietLabel=x=>PP.diets[PP.dietOf(x)]
  const foodLabel=keys=>keys.map(k=>foodTags[k]).join(', ')||'None'
@@ -22,9 +22,10 @@ const PaceAI=(()=>{
   const {food:x,rows,train:t}=s,day=totals(rows,x)
   const item=(r,i)=>slots(x)[i]+' '+(r.m.custom?'custom meal':r.m.n.slice(0,55))+' ('+Math.round(r.facts[0])+' kcal, '+Math.round(r.facts[1])+'g protein)'
   return [chat.draft?'Draft for review':'Current plan',chat.only?'Focus on training':'Meals and training',
+   s.week?'Seven days, '+money(PaceWeek.budget(x))+' weekly budget, '+PaceWeek.frequency(s.week)+' workouts, selected day '+(s.week.index+1):'',
    'Daily '+money(x.budget)+' for '+(x.basis==='cart'?'full checkout':'portions eaten')+', '+styles[x.style]+', '+x.people+' at home, '+dietLabel(x),
    goals[x.goal]+', '+(x.custom&&!x.sampleGoals?'targets ':'sample targets ')+x.cal+' kcal and '+x.protein+'g protein',
-   'Planned '+day.facts[0]+' kcal, '+day.facts[1]+'g protein, '+(unpriced(day,x)?'incomplete prices':money(day.used)+' estimated'),
+   'Planned '+day.facts[0]+' kcal, '+day.facts[1]+'g protein, '+(s.week?'see weekly checkout':unpriced(day,x)?'incomplete prices':money(day.used)+' estimated'),
    ...day.rows.map(item),[t.place,t.level,t.kind,t.split,routineName(t),trainingTime(t),equipment(t)].join(' · '),
    routine(t).filter(m=>m.k).map(m=>m.name+' '+setName(m,t)).join(', ')].filter(Boolean).join('\n').slice(0,1400)
  }
@@ -48,7 +49,10 @@ const PaceAI=(()=>{
   const j=slots(x).findIndex(n=>n.toLowerCase()===e.meal)
   if(j<0)fail('This plan has no '+e.meal+'. Try changing the meal count first.')
   const original=old.rows[slots(old.food).indexOf(slots(x)[j])]||rows[j]
-  const base=totals(rows.map((r,i)=>i===j?original:r),x)
+  const baseRows=rows.map((r,i)=>i===j?original:r),base=totals(baseRows,x)
+  const priceWeek=d=>totals(old.week.days.flatMap((r,n)=>n===old.week.index?d:r),x,PP.extras)
+  const prior=old.week?priceWeek(baseRows):base
+  const limit=old.week?PaceWeek.budget(x):x.budget
   let best=null,score=Infinity
   for(const i of choices(slots(x)[j],x)){
    const m=meals[i]
@@ -56,11 +60,15 @@ const PaceAI=(()=>{
    const sizes=m.brand?[1]:e.meal==='snack'?PP.sizes.filter(q=>q<=1):PP.sizes
    for(const q of sizes){
     const list=rows.map((r,k)=>j===k?[i,q]:r),day=totals(list,x)
-    if(!improves(base,day,x,e.prefer))continue
+    const overall=old.week?priceWeek(list):day
+    if(e.prefer==='cheaper'&&old.week){
+     if(overall.unpriced||overall.missing||prior.unpriced||prior.missing||overall.checkout>=prior.checkout)continue
+    }else if(!improves(base,day,x,e.prefer))continue
+    const cost=old.week?overall.checkout:day.used
     const [cal,pr]=day.facts
-    const rank=(unpriced(day,x)?18:0)+(day.used>x.budget?10+3*(day.used-x.budget)/x.budget:0)+
+    const rank=(unpriced(day,x)?18:0)+(cost>limit?10+3*(cost-limit)/limit:0)+
      1.65*Math.abs(cal-x.cal)/x.cal+Math.abs(pr-x.protein)*(pr<x.protein?2:.19)/x.protein+
-     (e.prefer==='cheaper'?day.used/x.budget*.25:0)+(e.prefer==='protein'?-Math.min(pr/x.protein,1.4)*.14:0)
+     (e.prefer==='cheaper'?cost/limit*.25:0)+(e.prefer==='protein'?-Math.min(pr/x.protein,1.4)*.14:0)
     if(rank<score){score=rank;best=list}
    }
   }
@@ -70,6 +78,7 @@ const PaceAI=(()=>{
  function foodChange(old,e,message){
   const a=old.food,x={...a}
   if(e.daily||e.weekly){
+   x.weekBudget=Math.round((e.daily||e.weekly)*100)*(e.weekly?1:7)
    x.budget=Math.floor(Math.round((e.daily||e.weekly)*100)/(e.weekly?7:1))
    if(!x.budget)fail('Try a budget of at least one cent a day.')
   }
@@ -92,7 +101,7 @@ const PaceAI=(()=>{
   }
   const changed=!eq(a,x),target=e.meal||e.prefer||e.withFood||e.withoutFood||e.mealDiet
   if(!changed&&!target)return old
-  if(old.rows.some(([i])=>meals[i].custom))fail('This plan includes a custom dish. Edit meals in the planner to keep your custom items.')
+  if((old.week?.days.flat()||old.rows).some(([i])=>meals[i].custom))fail('This plan includes a custom dish. Edit meals in the planner to keep your custom items.')
   if(e.diet||e.skip||e.exclude){
    if(a.packageChoices&&Object.keys(a.packageChoices).length||a.ingredientChoices&&Object.keys(a.ingredientChoices).length)
     fail('Please edit these restrictions in Preferences to check your custom ingredients and packages.')
@@ -150,7 +159,28 @@ const PaceAI=(()=>{
   const e=PaceRules.reconcile(edits,message)
   if(!e)fail('I couldn’t verify those settings. Try one change at a time.')
   if(!Object.keys(e).length)return null
-  const next=trainChange(foodChange(base,e,message),e)
+  const next={...trainChange(PaceWeek.withPrices(base.food,()=>foodChange(base,e,message)),e)}
+  if(base.week||e.period==='week'||e.weekly||e.sessions!=null||!eq(base.food,next.food)){
+   const first=!base.week,regenerate=first||!eq(base.food,next.food)||e.period==='week'
+   const x=next.food={...next.food,prices:{...next.food.prices}},t=next.train={...next.train}
+   const n=e.sessions??(base.week?PaceWeek.frequency(base.week):3)
+   const i=base.week?.index||0
+   if(regenerate&&(base.week?.days.flat()||base.rows).some(([k])=>meals[k].custom))fail('Finish editing custom dishes in the planner before replacing the week.')
+   const week=regenerate?PaceWeek.create(x,t,n,base.week?.start||PaceWeek.localDate(),i):JSON.parse(JSON.stringify(base.week))
+   if(!week)fail('No complete week fits these filters. Try fewer meals per day.')
+   if(!first){
+    week.picked=base.week.picked
+    if(e.sessions!=null||base.train.split!==t.split)week.phases=PaceWeek.schedule(n,0,t.split)
+    else week.phases=base.week.phases.slice()
+    if(e.session&&week.phases[i]!=null)week.phases[i]=t.phase
+    week.checks=eq(base.train,t)&&e.sessions==null?{...base.week.checks}:{}
+   }
+   if(!regenerate||e.meal||e.withFood||e.withoutFood||e.prefer||e.mealDiet)week.days[i]=next.rows
+   if(week.phases[i]!=null)t.phase=week.phases[i]
+   t.done=week.checks[i]?.slice()||[]
+   if(!PaceWeek.checkTraining(week,t))fail('That equipment doesn’t support both sessions. Try a different split.')
+   next.rows=week.days[i];next.week=week
+  }
   if(eq(next,base))fail('Those settings are already selected.')
   return next
  }
@@ -158,6 +188,14 @@ const PaceAI=(()=>{
  // describe the actual result so the chat and preview always use the same figures.
  function describe(base,next){
   const {food:x,rows,train:t}=next,lines=[]
+  if(next.week){
+   const w=next.week,cap=PaceWeek.budget(x)
+   const z=PaceWeek.withPrices(x,()=>totals(w.days.flat(),x,PP.extras))
+   const cost=z.unpriced||z.missing?'a partial checkout of '+money(z.checkout):'an estimated checkout of '+money(z.checkout)
+   const changes=rows.flatMap((r,j)=>!eq(base.rows[j],r)?[j]:[])
+   const change=base.week&&changes.length===1&&eq(base.food,x)?'For '+slots(x)[changes[0]].toLowerCase()+' on day '+(w.index+1)+', I picked '+meals[rows[changes[0]][0]].n+'. ':''
+   return change+'I planned '+w.days.flat().length+' meals and '+PaceWeek.frequency(w)+' workouts for seven days. With '+money(cap)+' for the week, that’s '+cost+'. '+(z.checkout>cap?'That’s '+money(z.checkout-cap)+' over budget. ':'')+'Review each day and the combined grocery list below.'
+  }
   const foodChanged=!eq(base.food,x)||!eq(base.rows,rows)
   if(foodChanged){
    const before=totals(base.rows,base.food),after=totals(rows,x)
@@ -194,7 +232,7 @@ const PaceAI=(()=>{
  }
  // Render only local planner output as the authoritative preview.
  const button=(k,s,c='textbtn')=>'<button type="button" class="'+c+'" data-pace="'+k+'">'+s+'</button>'
- const changed=(s)=>({meals:!eq(s.food,p)||!eq(s.rows,plan),workout:!eq(s.train,training)})
+ const changed=(s)=>({meals:!eq(s.food,p)||!eq(s.rows,plan)||!eq(s.week,PaceWeek.snapshot()),workout:!eq(s.train,training)})
  function preview(s){
   const delta=changed(s),x=s.food,t=s.train
   const pair=(k,v)=>'<div><dt>'+txt(k)+'</dt><dd>'+txt(v)+'</dd></div>'
@@ -203,7 +241,13 @@ const PaceAI=(()=>{
   const block=(name,body)=>'<h4>'+name+'</h4><dl>'+body+'</dl>'
   const basis=b=>b==='cart'?'Full checkout':'Portions eaten'
   let card=''
-  if(delta.meals){
+  if(s.week){
+   card+=block('Seven-day plan',pair('Weekly budget',money(PaceWeek.budget(x))+' · '+money(x.budget)+'/day average')+
+    pair('Targets',x.cal+' kcal · '+x.protein+' g protein each day')+pair('Training',t.place+' · '+t.level+' · '+trainingTime(t)))
+   card+=PaceWeek.overview(s.week,x,t)
+   if(x.avoid.length||PP.extras.length||x.skips.length||PP.dietOf(x)!=='any')card+=warn('Check ingredients, labels, extras and cross-contact separately. These filters can’t verify allergy safety.')
+   card+='<small>Prices can change. Changes to budget or preferences rebuild the week. Meal swaps affect the selected day. '+(saved&&!spot?.gps&&!PP.extras.length?'Meal saving is on.':'Meal changes stay in this tab.')+'</small>'
+  }else if(delta.meals){
    const day=totals(s.rows,x),was=totals(plan,p)
    const cost=(d,z)=>money(d.used)+(unpriced(d,z)?' + unknown':'')
    const dish=(r,i)=>pair(slots(x)[i],r.m.n+(r.q===1?'':' × '+r.q)+' · '+Math.round(r.facts[1])+' g protein')
@@ -224,7 +268,7 @@ const PaceAI=(()=>{
    if(x.avoid.length||PP.extras.length||x.skips.length||PP.dietOf(x)!=='any')card+=warn('Check ingredients, labels, extras and cross-contact separately. These filters can’t verify allergy safety.')
    card+='<small>Estimated prices and nutrition. '+(saved&&!spot?.gps&&!PP.extras.length?'Meal saving is on.':'Meal changes stay in this tab.')+'</small>'
   }
-  if(delta.workout){
+  if(delta.workout&&!s.week){
    card+=block('Workout',diff('Where',training.place,t.place)+diff('Level',training.level,t.level)+diff('Type',training.kind,t.kind)+
     diff('Time',trainingTime(training),trainingTime(t))+diff('Equipment',equipment(training),equipment(t))+
     diff('Split',splits[training.split],splits[t.split])+pair('Session',routineName(t))+
@@ -257,7 +301,7 @@ const PaceAI=(()=>{
    'What’s the difference between these workout splits?'
   ]:[
    'Swap lunch for something with more protein.',
-   'I have $140 a week. Let’s cook at home and do two meals a day.',
+   'Plan my week with $100 per week, home meals and 3 workouts.',
    'Make dinner cheaper and give me a 30-minute home workout.'
   ]}
   modal('Pace AI',`<div id="pace-chat">
@@ -327,12 +371,12 @@ const PaceAI=(()=>{
    return
   }
   if(PaceRules.costQuestion(message)){
-   const {food,rows}=c.draft||snapshot(),day=totals(rows,food)
+   const {food,rows,week}=c.draft||snapshot(),day=PaceWeek.withPrices(food,()=>week?totals(week.days.flat(),food,PP.extras):totals(rows,food))
    const portion=day.portionMissing?'partially priced':money(day.portion)
    const checkout=day.missing||day.unpriced?'partially priced':money(day.checkout)
    const reply='Food eaten counts the portion you use. A quarter of a $4 bag counts as $1. Full checkout counts the whole $4 when you buy it. Both include orders, fees and extras.\n\n'+
-    (c.draft?'Preview':'Current plan')+' estimates for today\nFood eaten · '+portion+'\nFull checkout · '+checkout+'\n'+
-    'Your '+money(food.budget)+' daily budget covers '+(food.basis==='cart'?'checkout.':'food eaten.')+(food.skipRecipes?' Recipe groceries are excluded from checkout.':'')
+    (c.draft?'Preview':'Current plan')+(week?' estimates for seven days':' estimates for today')+'\nFood eaten · '+portion+'\nFull checkout · '+checkout+'\n'+
+    (week?'Weekly budget · '+money(PaceWeek.budget(food))+' · shared packages counted once.':'Your '+money(food.budget)+' daily budget covers '+(food.basis==='cart'?'checkout.':'food eaten.'))+(food.skipRecipes?' Recipe groceries are excluded from checkout.':'')
    $('#pace-intro')?.remove()
    bubble('mine',message);bubble('local',reply);input.value=''
    status('Answered on this device.')
@@ -389,8 +433,14 @@ const PaceAI=(()=>{
   }
  }
  function commit(s,flags){
-  if(flags.meals){p=s.food;plan=s.rows;variants=[];persist()}
-  if(flags.workout){training=s.train;Journal.persist()}
+  if(flags.workout)training=s.train
+  if(flags.meals){
+   const pricesChanged=p.groceryStore!==s.food.groceryStore||p.groceryMode!==s.food.groceryMode||!!p.weekAuto!==!!s.food.weekAuto
+   p=s.food;plan=s.rows;PaceWeek.install(s.week)
+   if(pricesChanged){setShoppingSource();syncPurchases()}
+   persist()
+  }
+  if(flags.workout||flags.meals&&s.week)Journal.persist()
   render()
   chat.stamp=stamp()
   chat.draft=null

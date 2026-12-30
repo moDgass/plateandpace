@@ -24,7 +24,7 @@ const Journal=(()=>{
   if(!saved)return
   const {split,phase,level,kind,mins,place,homeGear,figure,unit,effort,swaps,sets,done}=training
   const prefs={split,phase,level,kind,mins,place,homeGear,figure,unit,effort,swaps:place==='Home'?swaps:{},sets,done:place==='Home'?done:[]}
-  try{localStorage.setItem(key,JSON.stringify({history,prefs}))}
+  try{localStorage.setItem(key,JSON.stringify({history,prefs,week:PaceWeek.progress()}))}
   catch{saved=false;toast('This browser could not save the workout. Your entries are still here.')}
  }
  function resume(){
@@ -37,11 +37,12 @@ const Journal=(()=>{
    Object.assign(training,{level:t.level,kind:t.kind,figure:t.figure,unit:t.unit,effort:t.effort,mins:t.mins,split:t.split,phase:t.phase,homeGear:t.homeGear,place:t.place,sets:map(t.sets,3),swaps:map(t.swaps,20)})
    for(const k in training.sets)if(!training.sets[k])delete training.sets[k]
    training.done=[...new Set(t.done.filter(i=>Number.isInteger(i)&&i>=0&&i<routine().length))]
+   PaceWeek.restoreChecks(data.week)
    history=data.history.filter(r=>r&&allowed.has(r.name)&&Number.isFinite(r.time)&&r.time>0&&r.time<9e15&&units.includes(r.unit)&&['easy','ok','hard'].includes(r.effort)&&Array.isArray(r.sets)&&r.sets.length>=1&&r.sets.length<=2&&r.sets.every(a=>Array.isArray(a)&&a.length===2&&Number.isFinite(a[0])&&a[0]>=0&&a[0]<=2500&&Number.isInteger(a[1])&&a[1]>0&&a[1]<=500)).slice(0,300)
    saved=true
   }catch{}
  }
- function clear(){localStorage.removeItem(key);history=[];saved=false;training.done=[]}
+ function clear(){localStorage.removeItem(key);history=[];saved=false;training.done=[];PaceWeek.clearChecks()}
  function bar(){
   return `<div class="training-bar"><div>${btn('history',ic('run')+'Workout history · '+history.length,'textbtn')}<small>${saved?'Saved in this browser':'Session only · saving is optional'}</small></div>
    <div class="timer"><span id="rest" role="timer">Rest</span><button data-rest="60">60s</button><button data-rest="90">90s</button><button data-rest="120">2m</button><button data-rest="0" aria-label="Stop timer">×</button></div></div>`
@@ -119,5 +120,5 @@ const Journal=(()=>{
   if(id>=0)list()
   else{dialog.close();toast(saved?'Sets saved on this device':'Sets logged for this tab');$('[data-do="log:'+m.k+'"]')?.focus({preventScroll:true})}
  })
- return {bar,row,log,history:list,persist,resume,clear,active:()=>saved}
+ return {bar,row,log,history:list,persist,resume,clear,enable:()=>{saved=true},active:()=>saved}
 })()
