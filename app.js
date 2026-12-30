@@ -56,7 +56,7 @@ const main=$('main'),dialog=$('dialog')
 let view='Meals',p=defaults(),plan=[],saved=false,filter='All',variants=[]
 let training={place:'Home',kind:'Strength',mins:40,gym:0,gear:{},homeGear:[],done:[],split:'full',phase:0,effort:'easy',level:'Beginner',figure:'Male',unit:'lb',swaps:{},sets:{}}
 const key='plate-pace-pilot-v1'
-dialog.addEventListener('close',()=>{if(!dialog.open)dialog.replaceChildren()})
+dialog.addEventListener('close',()=>{if(!dialog.open){dialog.replaceChildren();PaceDrive.schedule()}})
 function persist(){
  PaceWeek.sync()
  if(!saved||spot?.gps||PP.extras.length||!plan.length||PaceWeek.all().some(([i])=>!!meals[i].custom))return
@@ -78,6 +78,7 @@ function render(){
  $('#location').innerHTML=ic('pin',17)+(spot?city():'Choose location')+ic('down',14)
  main.innerHTML=view==='Meals'?menu():view==='Compare'?compareView():view==='Shop'?searchView():view==='Nearby'?nearby():workouts()
  if(view==='Shop')listProducts()
+ PaceDrive.schedule()
 }
 function heading(title,sub,buttons=''){
  return `<div class="heading"><div><h1>${title}</h1><p>${sub}</p></div><div class="actions">${buttons}</div></div>`
@@ -667,7 +668,7 @@ function searchLocation(value=$('#town').value,out=$('#matches'),choose=false){
  }
  out.innerHTML=matches.map((v,i)=>choose?'<button type="button" class="area" data-start="city:'+i+'">'+v.label+ic('next',16)+'</button>':btn('city:'+i,v.label+ic('next',16),'area')).join('')||'No match. Try a ZIP code or a city with its two-letter state.'
 }
-function gps(){
+function gps(after){
  const out=$('#gpsmsg'),tell=s=>out.textContent=s
  if(!navigator.geolocation||!ready){tell('Location unavailable. Try a city or ZIP code.');return}
  tell('Waiting for location permission…')
@@ -676,6 +677,7 @@ function gps(){
   const xy=[coords.latitude,coords.longitude]
   if(!national.places.some(r=>dist([r[2]/1e4,r[3]/1e4],xy)<140)){tell('Our current directory covers the US. Choose a US city or ZIP code.');return}
   setArea(-1,{label:'Current location',xy,gps:true})
+  if(typeof after==='function')after()
  },e=>tell(e.code===1?'Location access is off. Enter your city or ZIP above, or allow location in your browser settings and try again.':'Location unavailable. Try typing a city or ZIP instead.'),{enableHighAccuracy:false,timeout:15000,maximumAge:60000})
 }
 function setArea(i,point=null,silent=false,stage=false){
@@ -695,7 +697,7 @@ function setArea(i,point=null,silent=false,stage=false){
 const credit=`Locations from ${ext('https://www.alltheplaces.xyz/','All The Places')} and © ${ext('https://www.openstreetmap.org/copyright','OpenStreetMap contributors')} (ODbL). Partial coverage. Check hours and availability.`
 function nearby(){
  if(!spot)return heading('Nearby places','Choose a city, ZIP code or your current location to find stores, restaurants and gyms.',btn('area',ic('pin')+'Choose location','btn dark'))+menuShortcut()
- return heading('Nearby places','Straight-line estimates from '+city()+'.',btn('area',ic('pin')+'Change location','btn dark'))+
+ return heading('Nearby places','Straight-line estimates from '+city()+'.',btn('area',ic('pin')+'Change location','btn dark')+PaceRoute.link())+
  `<div class="filters">${['All',...names].map(f=>btn('filter:'+f,f,f===filter?'btn dark':'btn')).join('')}<input id="needle" type="search" maxlength="55" value="${clean(needle)}" placeholder="Search by name" aria-label="Search places by name"><select id="radius" aria-label="Search radius">${options([1,3,5,10,15,25,50].map(x=>[x,x+' miles']),limit)}</select></div>
  ${filter==='Gyms'?'':`<label class="check pricecheck"><input type="checkbox" id="priced" ${quotedOnly?'checked':''}>Show only places with local prices</label>`}
  ${filter==='Restaurants'||filter==='All'?menuShortcut():''}
@@ -758,7 +760,8 @@ const placeName=()=>training.place==='Home'?'At home':gyms[training.gym]?.[0]||'
 function sources(){
  modal('Sources & assumptions',`<h3>Finding nearby places</h3><p>${credit} The national snapshot is from December 2026. It includes selected chains across all 50 states. Missing listings do not mean a place is closed or unavailable. Distances use ${ext('https://www.census.gov/geographies/reference-files/time-series/geo/gazetteer-files.2025.html','2025 Census reference points')} or a one-time device position. These measure direct distance. Store plans estimate round trips separately.</p>
  <p>Planet Fitness coordinates are adapted from OpenStreetMap. The separate club dataset is available as <a download="clubs.js" href="assets/clubs.js">clubs.js</a> under ${ext('https://opendatacommons.org/licenses/odbl/1-0/','ODbL 1.0')}. Additional Bloomington details use OpenStreetMap. Nationwide chain records use ${ext('https://www.alltheplaces.xyz/builds.html','All The Places')} (CC0). Check equipment at each club. Prefilled equipment is limited to BU FitRec and specific Anytime Fitness clubs in Melrose, Bloomington and Seattle.</p>
- <h3>Driving estimates</h3><p>Best trip compares the grocery checkout, round-trip gas and the value you set for driving and extra stops. Estimates omit live traffic, tolls and time common to every shopping trip. The Bloomington street graph uses © ${ext('https://www.openstreetmap.org/copyright','OpenStreetMap contributors')}, ${PACE_ROADS.day}. Download the <a download="btown-roads.js" href="assets/btown-roads.js">derived street data</a> under ${ext('https://opendatacommons.org/licenses/odbl/1-0/','ODbL 1.0')}. Outside coverage, rough estimates use 1.3 times the direct distance at 25 mph. Optional road checks use ${ext('https://routing.openstreetmap.de/about.html','OSRM from FOSSGIS')}. ${ext('https://www.openstreetmap.org/fixthemap','Fix the map')}. Confirm directions in a navigation app.</p>
+ <h3>Gas prices</h3><p>Regular gasoline uses the weekly ${ext('https://www.eia.gov/dnav/pet/pet_pri_gnd_a_epmr_pte_dpgal_w.htm','US Energy Information Administration survey')} in ten city areas and nine states and ${ext('https://usgasgauge.com/gas-price-data','US Gas Gauge')} estimates elsewhere. State data is adapted under ${ext('https://creativecommons.org/licenses/by/4.0/','CC BY 4.0')}. Within 15 miles of a covered city center in the same state, we use the city series. Elsewhere we use state, regional or national data in order of availability. Readings over two weeks old are excluded. Prices vary by station. Area boundaries come from the US Census Bureau.</p>
+ <h3>Driving estimates</h3><p>Best trip compares the grocery checkout, round-trip gas and the value you set for driving and extra stops. Travel costs exclude tolls and shopping time common to every trip. A TomTom live result uses current driving times, including congestion, for all legs as if leaving now. Results expire after five minutes. Other estimates use standard speeds. Refresh before leaving. The Bloomington street graph uses © ${ext('https://www.openstreetmap.org/copyright','OpenStreetMap contributors')}, ${PACE_ROADS.day}. Download the <a download="btown-roads.js" href="assets/btown-roads.js">derived street data</a> under ${ext('https://opendatacommons.org/licenses/odbl/1-0/','ODbL 1.0')}. Outside coverage, rough estimates use 1.3 times the direct distance at 25 mph. Optional road checks use ${ext('https://routing.openstreetmap.de/about.html','OSRM from FOSSGIS')}. ${ext('https://www.openstreetmap.org/fixthemap','Fix the map')}. Confirm directions in a navigation app.</p>
  <h3>Grocery comparisons</h3><p>The grocery finder includes exact-package checks at participating branches. Walmart prices through Instacart depend on the store. We label imported cart prices separately and never substitute another location’s price. If a store has no verified offer, check the pickup location on Walmart.com before importing. A missing listing does not confirm a stockout. Product IDs, package sizes and counts are checked before comparing prices. The camera photo reader uses ZXing for JS under the Apache 2.0 license. Walmart locations use the ${ext('https://www.fns.usda.gov/snap/retailer-locator','USDA SNAP Retailer Locator')}. Local offers match a store and package on ALDI’s online shop, Instacart for Kroger, or Fresh Thyme. Historical store prices from Open Prices are matched by barcode and pack, excluding sales. The separate Walmart, Kroger and ALDI web totals use retailer pages. Each item links to its source. The initial price snapshot was collected December 28, 2026. Online prices can include markups. Store selection, membership offers, substitutions, produce weights, availability and checkout fees can change the final cost. Manual prices take priority. Missing items are excluded from subtotals.</p>
  <h3>Food &amp; price sources</h3><p>Selected Bloomington pickup prices from ${ext('https://drivethruindex.com/prices/indiana/bloomington','Drive Thru Index')} and ${ext(freshLink(215),'Fresh Thyme East')} / ${ext(freshLink(209),'West')} listings, checked Dec 28, 2026. Prices are before taxes and extras. Manual checks can use a cached result for six hours. Confirm prices and availability before traveling. Other cities may show restaurant estimates based on state, national or Bloomington prices. Target links are reference products, not local inventory.</p>
  <p>${ext(inkSite,'Inkwell’s menu')} lists food. The ${ext(inkHistory,'older downtown listing')} is a reference for drinks and selected prices. Inkwell nutrients and other prices are estimates. Many pickup rows have prices only. Add nutrition from the restaurant or choose a similar item and review the serving before counting it. Menus pasted here stay in memory in this tab.</p>
@@ -767,8 +770,8 @@ function sources(){
  <h3>How recommendations work</h3><p>We compare combinations of available meals. We prioritize staying within budget, then consider cooking preferences, favorite restaurant, calories, protein and portions. The generator offers full restaurant orders and variable home servings. You can override its picks. Targets are examples until you change them. ${ext(refs.energy,'Adult energy equations')}.</p>`)
 }
 function privacy(){
- modal('Privacy & reset',`<p>Your plan runs on this device. GitHub Pages receives web requests, including your IP address, when you load this site. The built-in place directory works offline. Barcode photos are decoded in your browser with ZXing. Product searches and Walmart cart imports run on this device. Pasted cart text is never sent to the price service. Confirmed product names, quantities and prices are saved in this browser if saving is on. Search local map sends your location rounded to three decimals and your network address to Overpass only when selected. That map request excludes nutrition and budget inputs. External links open other providers. A Walmart search link includes the selected product name and package. Pasted receipt text stays in this tab. Only a confirmed amount and its date are used as a price. Map searches share the displayed area or destination with Apple Maps or Google Maps. Trip costs run on your device. Only if you choose Check roads online, FOSSGIS receives and logs your network address, start rounded to three decimals and priced store coordinates. A round-trip Google Maps link shares a similarly rounded start and your selected stops when opened. Packaged-food search downloads a static list of labels on first use. Your queries stay in the browser. The GitHub Pages copy uses a menu and price snapshot. Live price checks are available on the Cloudflare app. The two sites store plans separately.</p>
- <p>${saved?'Saving is on.':'Saving is off.'} Saving remembers your seven-day calendar, shopping checkmarks, store plan, gas and time settings, radius and entered store prices for the list, scheduled training days, shopping list, chosen products, store prices, budget, targets, filters, standard meals, grocery prices, pantry and selected city or ZIP in this browser. Anyone with this browser profile may see them. Precise GPS, body measurements, custom dishes, additional items and workout progress are excluded. Pace AI setup keeps location lookups, the optional calculator and quick choices on your device. Only Send to AI shares typed setup text and the step name with Cloudflare Workers AI. On-device setup and guided chat work without the model. Optional AI chat sends your message, up to two recent exchanges and a short summary of your meal and workout plan to Cloudflare Workers AI when you send. You can inspect the summary before sending. Keep private details out of messages. We keep chat in memory until you close it. The app does not save a chat log. A temporary request limit uses your network address. Workout history has its own saving setting under Workouts.</p>
+ modal('Privacy & reset',`<p>Your plan runs on this device. GitHub Pages receives web requests, including your IP address, when you load this site. The built-in place directory works offline. Barcode photos are decoded in your browser with ZXing. Product searches and Walmart cart imports run on this device. Pasted cart text is never sent to the price service. Confirmed product names, quantities and prices are saved in this browser if saving is on. Search local map sends your location rounded to three decimals and your network address to Overpass only when selected. That map request excludes nutrition and budget inputs. External links open other providers. A Walmart search link includes the selected product name and package. Pasted receipt text stays in this tab. Only a confirmed amount and its date are used as a price. Map searches share the displayed area or destination with Apple Maps or Google Maps. Fuel matching happens on your device using a national download. Online driving checks are optional. ${PaceRoads.disclosure()} You can request one check or enable automatic checks on your weekly plan. Turn them off in the route planner. Route results stay in this tab. A round-trip Google Maps link shares a similarly rounded start and your selected stops when opened. Packaged-food search downloads a static list of labels on first use. Your queries stay in the browser. The GitHub Pages copy uses a menu and price snapshot. Live price checks are available on the Cloudflare app. The two sites store plans separately.</p>
+ <p>${saved?'Saving is on.':'Saving is off.'} Saving remembers your seven-day calendar, shopping checkmarks, store plan, gas and time settings, automatic route preference, radius and entered store prices for the list, scheduled training days, shopping list, chosen products, store prices, budget, targets, filters, standard meals, grocery prices, pantry and selected city or ZIP in this browser. Anyone with this browser profile may see them. Precise GPS, body measurements, custom dishes, additional items and workout progress are excluded. Pace AI setup keeps location lookups, the optional calculator and quick choices on your device. Only Send to AI shares typed setup text and the step name with Cloudflare Workers AI. On-device setup and guided chat work without the model. Optional AI chat sends your message, up to two recent exchanges and a short summary of your meal and workout plan to Cloudflare Workers AI when you send. You can inspect the summary before sending. Keep private details out of messages. We keep chat in memory until you close it. The app does not save a chat log. A temporary request limit uses your network address. Workout history has its own saving setting under Workouts.</p>
  ${spot?.gps||PP.extras.length||PaceWeek.all().some(([i])=>!!meals[i].custom)?'<p class="notice">GPS sessions, custom meals and extra items stay in this tab. A previously saved plan stays unchanged. Choose a city and built-in dishes to enable saving.</p>':btn('save',saved?'Stop saving and clear saved copy':'Save on this device','btn dark wide')}
  ${btn('reset','Reset plan and delete stored data','btn wide')}`)
 }
@@ -792,8 +795,13 @@ document.addEventListener('click',e=>{
  if(!b.dataset.do)return
  const [act,x,y]=b.dataset.do.split(':'),i=Number(x),j=Number(y)
  switch(act){
+ case 'roadPick':PaceRoute.show();break
+ case 'rdStart':PaceRoute.start();break
+ case 'rdCity':PaceRoute.pickCity(i);break
+ case 'rdGPS':gps(PaceRoute.show);break
+ case 'rdRemove':PaceRoute.remove(i);break
  case 'driveLookup':PaceDrive.check(b,i);break
- case 'driveReset':PaceDrive.update();break
+ case 'driveReset':PaceDrive.update(null,!!b.closest('#rd-pick'));break
  case 'driveTrial':PaceDrive.applyTrial(x);break
  case 'splitStores':if(saveListDraft())PaceStores.open(i);break
  case 'splitWalk':if(saveListDraft())PaceStores.open(undefined,true);break
@@ -911,6 +919,7 @@ document.addEventListener('click',e=>{
  }
 })
 document.addEventListener('input',e=>{
+ PaceRoute.handle(e)
  const el=e.target
  if(el.closest('#shelf-size'))sizePreview()
  if(el.id==='town')searchLocation()
@@ -1107,6 +1116,7 @@ function resume(){
 }
 function openLocationLink(){
  if(['#setup','#week'].includes(location.hash))PaceSetup.open()
+ if(location.hash==='#route')PaceRoute.show()
  if(location.hash==='#pace')PaceAI.open()
  if(location.hash==='#coach')PaceCoach.open()
  if(location.hash==='#workout-chat')PaceCoach.open(true)
@@ -1157,11 +1167,16 @@ function openLocationLink(){
 }
 async function start(){
  if(!location.hash||location.hash==='#setup')main.innerHTML='<section class="pace-loading" role="status">'+ic('spark',28)+'<strong>Pace AI</strong><span>Getting your planner ready…</span></section>'
+ const prices=PaceRoads.refresh()
  try{await loadPlaces()}catch{
   $('#location').disabled=true
   toast('Unable to open place data. Try a current version of Chrome, Edge, Safari or Firefox.')
  }
  listLocation();syncPurchases();plan=plans(p)[0]||[];resume();Journal.resume();PaceWeek.align();render()
+ prices.then(()=>{if(spot&&PaceWeek.active()&&!dialog.open&&view==='Meals')render()})
+ document.addEventListener('visibilitychange',()=>{
+  if(!document.hidden)PaceRoads.refresh().then(()=>{if(spot&&PaceWeek.active()&&!dialog.open&&view==='Meals')render();PaceRoute.expire()})
+ })
  window.addEventListener('hashchange',openLocationLink)
  openLocationLink()
  if(!location.hash)PaceSetup.open(saved||Journal.active())

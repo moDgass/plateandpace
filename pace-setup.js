@@ -147,6 +147,7 @@ const PaceSetup=(()=>{
    '<div class="setup-chips">'+[[70,'week'],[100,'week'],[140,'week']].map(([v,k])=>action('budget:'+v+':'+k,'$'+v+'/'+k,'coach-option')).join('')+'</div>'+
    '<div id="daily-budget" role="status"></div><label>Week starts<input type="date" name="firstDay" required value="'+d.firstDay+'"></label><fieldset class="setup-basis"><legend>How should I count spending?</legend>'+
    [['portion','Food eaten','Use ¼ of a $4 bag and count $1.'],['cart','Full checkout','Count the full $4 when buying the bag.']].map(([v,n,h])=>'<label><input type="radio" name="basis" value="'+v+'" '+(x.basis===v?'checked':'')+'><span>'+n+'<small>'+h+'</small></span></label>').join('')+'</fieldset>'+
+   (d.point?PaceRoads.consent(x.autoRoads===true):'')+
    note('I check the full weekly checkout, including restaurant orders. Choose Food eaten to also limit the value of portions used.')+composer('I can spend $100 per week. Count whole grocery packages.')
  }
  function mealStep(){
@@ -325,7 +326,7 @@ const PaceSetup=(()=>{
   if(h===2){
    const amount=Number(v('budget')),period=v('period'),n=Math.floor(Math.round(amount*100)/(period==='week'?7:1))
    if(!n){if(validate)announce('Please enter at least one cent per day.');return !validate}
-   d.firstDay=v('firstDay')||d.firstDay;d.amount=amount;d.period=period;x.budget=n;x.basis=v('basis')
+   d.firstDay=v('firstDay')||d.firstDay;d.amount=amount;d.period=period;x.budget=n;x.basis=v('basis');x.autoRoads=!!v('autoRoads')
   }
   if(h===3){
    x.count=+v('count');x.people=+v('people');x.style=v('style');x.diet=v('diet')

@@ -365,7 +365,7 @@ const PaceAI=(()=>{
  }
  async function send(){
   const c=chat,input=$('#pace-input'),message=input.value.trim()
-  if(!c||c.controller||!message||!checkState())return
+  if(!c||c.controller||input.disabled||!message||!checkState())return
   if(/\b(allerg\w*|anaphyla\w*|intoleran\w*|celiac|coeliac)\b/i.test(message)){
    status('For allergies, use Ingredients to skip in Preferences. Verify labels and cross-contact with the provider. This message stayed here.')
    return
@@ -375,6 +375,12 @@ const PaceAI=(()=>{
    return
   }
   if(PaceStores.asks(message)){
+   if(PaceDrive.asks(message)&&!c.draft){
+    status('Checking area fuel and route information…')
+    input.disabled=true
+    try{await PaceDrive.chatRoute()}finally{input.disabled=false}
+    if(chat!==c||!input.isConnected||!checkState())return
+   }
    const answer=PaceStores.answer(c.draft||snapshot(),message)
    $('#pace-intro')?.remove()
    bubble('mine',message);bubble('bot',answer.reply);input.value=''

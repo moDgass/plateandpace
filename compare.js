@@ -252,7 +252,7 @@ function compareView(){
   const b=branchType(r)
   if(b)(groups[b]??=[]).push(r)
  }
- const top=heading('Compare stores',(PaceWeek.active()?'Weekly groceries near ':'Groceries near ')+city()+'. Straight-line distance, before taxes and fees.',btn('area',ic('pin',16)+'Change location','btn subtle')+btn('cart',ic('bag',16)+'Shopping list','btn dark'))
+ const top=heading('Compare stores',(PaceWeek.active()?'Weekly groceries near ':'Groceries near ')+city()+'. Straight-line distance, before taxes and fees.',btn('area',ic('pin',16)+'Change location','btn subtle')+btn('cart',ic('bag',16)+'Shopping list','btn dark')+PaceRoute.link())
  const extra=shoppingEntries().length
  const intro=searchInvite()+walmartInvite()+`<div class="compareIntro"><div><h2>${n?n+' item'+(n===1?'':'s')+' to buy':'No groceries to buy'}</h2>
  <p>${n?'Whole packages for '+p.people+' at home · pantry excluded.':'Add staples, choose a meal to cook, or uncheck pantry items in your list.'}</p></div>

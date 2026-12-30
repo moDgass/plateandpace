@@ -293,11 +293,12 @@ const PaceStores=(()=>{
    ${a.matched?(a.drive&&max!==0?'':breakdown(a))+PaceDrive.card(a,mode,mode?'':action):'<p class="sp-warning">'+summary(a)+'</p>'}
    ${mode?`<div class="sp-progress"><b id="sp-progress" role="status">${done()}</b>${btn('splitStores','Change plan','textbtn')}</div>`:
     (a.complete&&!a.drive?action:'')+'<div class="sp-tools">'+btn('compare','Check prices & radius','textbtn')+(validCap(pref?.max)?btn('splitReset','Use original list','textbtn'):'')+'</div>'}
-   ${groups(a,mode)}${missing(a)}
+   ${!a.drive&&!mode?PaceRoute.link():''}${groups(a,mode)}${missing(a)}
    ${a.matched?explanation(a):''}
    ${a.complete&&!mode?action:''}
    ${btn('cart','Edit groceries & pantry','btn wide')}
   </div>`)
+  if(!mode)PaceDrive.schedule()
   if(mode)$('.sp-dialog').addEventListener('change',e=>{
    const el=e.target
    if(el.dataset.pickStore==null)return
@@ -325,6 +326,7 @@ const PaceStores=(()=>{
    /\bwhere (?:can|should|do|would) i buy\b|\b(?:split my list|shop by store|store plan)\b/.test(text)
  }
  function answer(s,message){
+  if(PaceDrive.asks(message)&&(!s.week||!spot))return PaceRoute.reply()
   if(!s.week)return {reply:'Build a week first. I’ll compare the same grocery list across nearby stores.',action:btn('weekPlan','Plan my week','btn dark')}
   if(!spot)return {reply:'Choose a city or ZIP so I can compare prices at nearby stores.',action:btn('area','Choose location','btn dark')}
   const drive=PaceDrive.asks(message),settings=PaceDrive.trial(message,s.food.drive)
@@ -332,6 +334,7 @@ const PaceStores=(()=>{
    /\b(?:only (?:shop at )?(?:one|1) store|cheapest single store|one stop only)\b/i.test(message)?1:0
   const prefs=drive?{...s.food,drive:settings}:s.food
   const a=PaceWeek.withPrices(prefs,()=>priceList(totals(s.week.days.flat(),prefs,PP.extras),prefs,max))
+  if(drive&&!a.drive)return PaceRoute.reply()
   const body=a.groups.map(g=>name(g.r)+' · '+money(g.total)+'\n'+g.lines.map(l=>l.qty+' × '+grocery(l.k)).join(', ')).join('\n\n')
   const draft=!!$('#pace-result .pace-review')
   return {reply:(draft?'For your preview, ':'')+summary(a)+(!drive&&a.drive?'\n\nBest trip · '+PaceDrive.advice(a.drive):'')+(body?'\n\n'+body:'')+(a.matched?'\n\nBased on available local prices. Unentered fees are excluded.':''),

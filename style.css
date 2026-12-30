@@ -1181,4 +1181,43 @@ dialog:has(.setup-done) .bar{padding-bottom:14px}
 .dr-detail{background:#fff;border-radius:0;border-inline:none;border-bottom:none}
 .dr-card:has(.dr-apply) .dr-detail summary{padding-block:12px}
 .dr-detail[open]{background:#f5f9f2}
+
+/* Grocery route planner */
+.rd-welcome{padding:20px;margin-bottom:18px;background:linear-gradient(110deg,#0c3c32,#236754);border-radius:20px;color:white}
+.rd-welcome h3,#rd-pick h3{margin:8px 0;font-size:1.18rem;letter-spacing:-.025em}
+.inside .rd-welcome p{color:#e1f6ec;line-height:1.45;margin:6px 0}
+.rd-head,.rd-price,#rd-list label{display:flex;align-items:center;gap:12px}
+.rd-head{justify-content:space-between;margin-bottom:12px}
+.rd-head small,.rd-head b,.rd-price small,#rd-list small{display:block}
+.rd-head small,#rd-list small{font-size:.78rem;font-weight:500;color:#516659;line-height:1.45}
+.rd-head b{font-size:1.14rem;overflow-wrap:anywhere}
+.rd-price{padding:12px 14px;background:#e9f5df;color:#184737;font-size:.82rem;line-height:1.4;border-radius:14px;margin:10px 0;flex-wrap:wrap;gap:4px 14px}
+.rd-price b{font-size:1.16rem;font-weight:750;letter-spacing:-.03em}
+.rd-price span{font-weight:650;flex:1 1 180px}
+.rd-price small{font-size:.76rem;font-weight:500}
+.rd-price a,.rd-consent a,.rd-info a{color:inherit;text-decoration:underline;text-underline-offset:2px}
+.rd-price svg{vertical-align:middle}
+.rd-filter{display:grid;grid-template-columns:minmax(0,1fr) minmax(108px,30%);gap:10px}
+.rd-filter input,.rd-filter select,#rd-town{width:100%;min-width:0;margin:5px 0}
+#rd-list{max-height:min(30vh,262px);overflow:auto;overscroll-behavior:contain;border:1px solid #d7e5db;border-radius:15px;margin:5px 0}
+#rd-list label{cursor:pointer;padding:12px;line-height:1.35;font-size:.91rem;margin:0}
+#rd-list label+label{border-top:1px solid #d7e5db}
+#rd-list label:has(:checked){background:#e7f5e8}
+#rd-list input[type=checkbox]{width:19px;height:19px;flex:none;accent-color:#155740;margin:0}
+#rd-list span{min-width:0;overflow-wrap:anywhere;flex:1}
+#rd-list>p{padding:12px}
+#rd-picked{display:flex;flex-wrap:wrap;gap:6px;margin:9px 0}
+.rd-chip{background:#d8f6c8;color:#143e30;border:1px solid #95cba5;border-radius:16px;min-height:32px;padding:6px 10px;font-size:.8rem;font-weight:650}
+.rd-consent{border:1px solid #d8e4dc;border-radius:14px;background:#f7faf4;padding:12px;margin:14px 0;color:#183d30}
+.rd-consent .check,.dr-edit .check{align-items:flex-start;margin:0 0 8px;line-height:1.4;font-size:.9rem}
+.rd-consent small,.inside .rd-info,.inside #rd-status{color:#40594b;font-size:.78rem;line-height:1.48;display:block;margin:7px 0}
+#rd-pick .dr-edit{border:1px solid #d7e5db;border-radius:15px;margin-bottom:18px}
+#rd-pick .dr-top h3{font-size:1.4rem}
+.dr-card>.textbtn{margin:6px 14px 10px}
+.dr-card .dr-top .rd-time{color:#daf6be;font-weight:650;margin-top:9px;font-size:.85rem}
+#rd-result{scroll-margin-top:78px}
+.rd-filter select{padding-inline:10px 27px}
+#rd-result:focus-visible{outline:2px solid #276442;outline-offset:3px;border-radius:20px}
+#rd-matches .area{display:flex;justify-content:space-between;align-items:center;width:100%}
+#rd-plan:disabled{opacity:1;background:#d9e7de;color:#345342}
 .snapshot-note{padding:7px 12px;text-align:center;background:#e6f2e8;color:#244535;font-size:.84rem;line-height:1.5}.snapshot-note a{text-decoration:underline;text-underline-offset:2px}
