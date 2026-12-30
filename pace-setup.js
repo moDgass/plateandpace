@@ -213,7 +213,7 @@ const PaceSetup=(()=>{
    const locationLabel=d.point?.label||'No area selected'
    const costName=x.basis==='cart'?'Checkout':'Food eaten'
    const summary=section(0,'Goal',goals[x.goal][0])+section(1,'Location',locationLabel)+
-    section(2,'Budget',money(x.budget)+'/day'+week+' · '+costName)+section(3,'Food preferences',foodInfo)+
+    section(2,'Budget',money(Math.round(x.weekBudget/7))+'/day'+week+' · '+costName)+section(3,'Food preferences',foodInfo)+
     section(4,d.useDefaults?'Sample targets':'Your targets',x.cal+' kcal · '+x.protein+' g protein')+
     section(5,'Training',d.workout?[d.sessions+' per week',t.place,t.level,t.kind,trainingTime(t)].join(' · '):'Meals only')
    const hasTraining=!calendar||PaceWeek.checkTraining(calendar,t)
@@ -291,7 +291,7 @@ const PaceSetup=(()=>{
  function budgetText(f){
   const value=+f.elements.budget.value,weekly=f.elements.period.value==='week'
   const n=Math.floor(Math.round(value*100)/(weekly?7:1))
-  $('#daily-budget').textContent=n>0&&value<=10000?money(n)+' per day'+(weekly?' · daily average':' · '+money(n*7)+' per week'):'Enter a valid daily amount.'
+  $('#daily-budget').textContent=n>0&&value<=10000?money(weekly?Math.round(value*100/7):n)+' per day'+(weekly?' · daily average':' · '+money(n*7)+' per week'):'Enter a valid daily amount.'
  }
  function showBrand(f){
   const box=$('#setup-brand')

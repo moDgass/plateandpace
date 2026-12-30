@@ -242,7 +242,7 @@ const PaceAI=(()=>{
   const basis=b=>b==='cart'?'Full checkout':'Portions eaten'
   let card=''
   if(s.week){
-   card+=block('Seven-day plan',pair('Weekly budget',money(PaceWeek.budget(x))+' · '+money(x.budget)+'/day average')+
+   card+=block('Seven-day plan',pair('Weekly budget',money(PaceWeek.budget(x))+' · '+money(Math.round(PaceWeek.budget(x)/7))+'/day average')+
     pair('Targets',x.cal+' kcal · '+x.protein+' g protein each day')+pair('Training',t.place+' · '+t.level+' · '+trainingTime(t)))
    card+=PaceWeek.overview(s.week,x,t)
    if(x.avoid.length||PP.extras.length||x.skips.length||PP.dietOf(x)!=='any')card+=warn('Check ingredients, labels, extras and cross-contact separately. These filters can’t verify allergy safety.')

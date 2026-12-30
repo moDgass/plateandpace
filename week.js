@@ -278,7 +278,7 @@ const PaceWeek=(()=>{
     <h2>${workout?label(w,training,w.index):money(z.checkout)+(unpriced?'+':'')+' <small>of '+money(cap)+'</small>'}</h2>
     <span class="wk-caption ${!workout&&(unpriced||diff<0)?'wk-alert':''}">${workout?title()+' · '+(rest()?'No session scheduled':trainingTime(training)):(unpriced?'Weekly checkout':'Est. weekly checkout')+' · '+note}</span></div>
     <div class="wk-actions">${btn('weekView','Full week','btn')}${workout?btn('weekSchedule','Edit days','btn'):btn('cart',ic('bag',17)+'Grocery list','btn')}</div></div>
-    <div class="wk-tabs">${w.days.map((_,i)=>`<button data-week-day="${i}" aria-pressed="${i===w.index}" aria-label="${date(w,i)}, ${label(w,training,i)}"><span>${date(w,i,{weekday:'short'})}</span><b>${date(w,i,{day:'numeric'})}</b><small>${w.phases[i]!=null?ic('Workouts',15):'–'} <span>${label(w,training,i)}</span></small></button>`).join('')}</div>
+    <div class="wk-tabs">${w.days.map((_,i)=>`<button data-week-day="${i}" aria-pressed="${i===w.index}"><span>${date(w,i,{weekday:'short'})}</span> <b><span class="sr">${date(w,i,{month:'long'})} </span>${date(w,i,{day:'numeric'})}</b> <small>${w.phases[i]!=null?ic('Workouts',15):'–'} <span>${label(w,training,i)}</span></small></button>`).join('')}</div>
     <div class="wk-bottom"><span>${workout?count+' sessions · '+(7-count)+' unscheduled days':coverage?safeLabel(coverage):'No grocery items to buy'}</span>
     ${workout?btn('weekView','View all exercises','textbtn'):btn('compare','Compare stores '+ic('next',15),'textbtn')}</div>
    </section>`
@@ -287,7 +287,7 @@ const PaceWeek=(()=>{
   const [cal,protein]=t.facts
   return `<section class="summary" aria-label="Day totals"><div class="budget"><div class="key">${ic('Meals',18)}${title()} · ${label(current,training,current.index)}</div>
   <div class="wk-daily">${money(t.portion-p.fee)}${t.portionMissing?'+':''} <small>food eaten</small></div>
-  <span class="wk-guide">${money(p.budget)}/day on average · fees counted once a week</span></div>
+  <span class="wk-guide">${money(Math.round(budget(p)/7))}/day on average · fees counted once a week</span></div>
   ${ring(cal,p.cal,'flame','Calories',' kcal')}${ring(protein,p.protein,'bolt','Protein',' g')}</section>`
  }
  function workoutName(){return current?label(current,training,current.index):routineName()}

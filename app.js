@@ -371,7 +371,7 @@ const favorites=()=>[...new Set(meals.flatMap((m,i)=>m.brand&&!m.manualOnly&&!m.
 function budgetCaption(f){
  const amount=Number(f.elements.budget.value),week=f.elements.period.value==='week',cart=f.elements.basis.value==='cart'
  const value=Math.floor(Math.round(amount*100)/(week?7:1))
- const title=amount>0&&amount<=10000?money(value)+' per day'+(week?' · weekly budget divided by 7':''):'Enter a food budget'
+ const title=amount>0&&amount<=10000?money(week?Math.round(amount*100/7):value)+' per day'+(week?' · weekly budget divided by 7':''):'Enter a food budget'
  if(week||PaceWeek.active()){
   f.querySelector('#basis-explainer').innerHTML='<b>'+title+'</b><p>Seven days share one checkout budget. I count full packages once, plus orders, fees and extras.'+(cart?'':' I also check the value of the portions you use.')+'</p>'
   return
