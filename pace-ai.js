@@ -175,7 +175,7 @@ const PaceAI=(()=>{
     diff('Calorie target',p.cal,x.cal)+diff('Protein target',p.protein+' g',x.protein+' g')+
     diff('Favor',foodLabel(p.likes),foodLabel(x.likes))+diff('Skip',foodLabel(p.skips||[]),foodLabel(x.skips||[]))+
     diff('Exclude',p.avoid.map(k=>excludes[k]).join(', ')||'None',x.avoid.map(k=>excludes[k]).join(', ')||'None')+
-    day.rows.map(dish).join('')+pair(basis(x.basis),cost(was,p)+' → '+cost(day,x))+
+    day.rows.map(dish).join('')+pair(basis(x.basis),cost({...was,used:x.basis==='cart'?was.checkout:was.portion},x)+' → '+cost(day,x))+
     pair('Daily total',day.facts[0]+' kcal · '+day.facts[1]+' g protein'))
    if(day.used>x.budget)card+=warn(money(day.used-x.budget)+' over your budget. You can ask for a different option.')
    if(x.basis==='portion'&&x.checkoutCap&&day.checkout>x.checkoutCap)card+=warn('Your checkout exceeds the separate limit.')

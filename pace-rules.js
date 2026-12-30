@@ -53,6 +53,9 @@ const PaceRules=(()=>{
   const edits=read(raw)
   if(!edits)return null
   const s=message.trim().toLowerCase().replace(/[’]/g,"'").replace(/(\d),(?=\d{3}\b)/g,'$1')
+  // A weekly amount specifies a period. It doesn't choose how purchases
+  // should count against the budget.
+  if(edits.basis&&!/\b(check[ -]?out|cart|basket|whole (?:shop|packs?|packages?)|full (?:shop|packs?|packages?)|grocery bill|portions?|food (?:used|eaten)|at the (?:register|store|till)|what i (?:actually )?eat)\b/.test(s))delete edits.basis
   const names={vegan:/\b(?:vegan|plant[ -]based)\b/,vegetarian:/\b(?:vegetarian|meat[ -]free|no meat)\b/,pescatarian:/\bpesc[ae]tarian\b/,carnivore:/\b(?:carnivore|meat[ -]only|only meat)\b/}
   if(edits.diet&&!names[edits.diet]?.test(s))delete edits.diet
   if(edits.mealDiet&&!names[edits.mealDiet]?.test(s))delete edits.mealDiet
