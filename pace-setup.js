@@ -326,7 +326,7 @@ const PaceSetup=(()=>{
   if(h===2){
    const amount=Number(v('budget')),period=v('period'),n=Math.floor(Math.round(amount*100)/(period==='week'?7:1))
    if(!n){if(validate)announce('Please enter at least one cent per day.');return !validate}
-   d.firstDay=v('firstDay')||d.firstDay;d.amount=amount;d.period=period;x.budget=n;x.basis=v('basis');x.autoRoads=!!v('autoRoads')
+   d.firstDay=v('firstDay')||d.firstDay;d.amount=amount;d.period=period;x.budget=n;x.basis=v('basis');x.autoRoads=!!v('autoRoads');x.allowTrafficBackup=x.autoRoads
   }
   if(h===3){
    x.count=+v('count');x.people=+v('people');x.style=v('style');x.diet=v('diet')

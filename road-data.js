@@ -109,9 +109,9 @@ const PaceRoads=(()=>{
    return null
   }
   const data=await r.json()
-  return data.source==='tomtom'&&Number.isFinite(data.checked)&&Math.abs(data.checked-Date.now())<300000?data:null
+  return (data.source==='tomtom'||data.source==='arcgis'&&points?.allowArcGIS===true)&&Number.isFinite(data.checked)&&Math.abs(data.checked-Date.now())<300000?data:null
  }
- const disclosure=()=> 'Online routing sends a start rounded to 3 decimals and store coordinates for the routes being checked to Cloudflare and TomTom for traffic when available, or to '+ext('https://routing.openstreetmap.de/about.html','FOSSGIS (OSRM)')+' for standard road times. These services may log requests and IP addresses. Your grocery list and budget stay here.'
- const consent=on=>'<div class="rd-consent">'+check('autoRoads','yes','Automatically check weekly routes online',on)+'<small>'+disclosure()+' When on, Pace checks up to four leading trips for your weekly plan and reuses results in this tab for five minutes. Turn off in Route planner.</small></div>'
- return {price,dollars,summary,line,refresh,traffic,locate,disclosure,consent,available:()=>live}
+ const disclosure=()=> 'Online routing sends a start rounded to 3 decimals and store coordinates for the routes being checked to Cloudflare for traffic checks. TomTom is the primary service. If it runs low on free requests or is unavailable, Pace can automatically use Esri ArcGIS for the leading routes. Live speeds vary by coverage. Pace counts requests without keeping your locations. If traffic checks fail, Pace sends the rounded start and stores to '+ext('https://routing.openstreetmap.de/about.html','FOSSGIS (OSRM)')+' for standard road times. These services may log requests and IP addresses. Your grocery list and budget stay here.'
+ const consent=(on,backup=true)=>'<div class="rd-consent">'+check('autoRoads','yes','Automatically check weekly routes online',on)+'<small>'+disclosure()+' When on, Pace checks up to four leading trips for your weekly plan and reuses results in this tab for five minutes. Turn off in Route planner.'+(on&&!backup?' You enabled this before ArcGIS was available. Switch off and back on to include ArcGIS in automatic checks.':'')+'</small></div>'
+ return {price,dollars,summary,line,refresh,traffic,locate,disclosure,consent,available:()=>live,matrixAvailable:()=>live&&retry.matrix<=Date.now()}
 })()
