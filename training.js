@@ -540,6 +540,45 @@ function setupRoutine(t=training){
 function updatePhaseOptions(f){
  f.elements.phase.innerHTML=options(phases[f.elements.split.value].map((s,i)=>[i,s]),0)
 }
+function studioSteps(name,pose,note,cue){
+ const bar=/barbell|smith/i.test(name),one=/single/i.test(name)
+ const steps={
+  bench:[bar?(/smith/i.test(name)?'Set the safety stops. Line up the bench so the bar travels over mid-chest.':'Use safety arms and a spotter. Center the bench under the bar.'):'Start with one dumbbell in each hand. Settle onto the bench with both feet supported.',
+   'Plant both feet and keep your hips and upper back on the pad.',
+   bar?'Take an even grip just outside shoulder width. With help if needed, bring the bar over the chest.':'Hold the weights above your chest. Stack each wrist over its elbow.',
+   'Lower slowly toward the middle of your chest. Use the range you can control without your shoulders rolling forward.',
+   'Press both hands up together. Keep your wrists straight and your feet steady.',
+   bar?'At the end of your set, make sure both ends are secure before releasing your grip.':'Bring the weights down under control when you finish the set.'],
+  hinge:/Romanian/i.test(name)?[
+   /smith/i.test(name)?'Set the stops before you lift. Position your feet so the bar can travel close to your legs.':'Stand tall with your feet about hip-width apart. Hold the weight close to the fronts of your thighs.',
+   'Soften your knees, brace your middle and let your arms hang long.',
+   'Send your hips back as your torso tips forward. Keep your neck in line with your back.',
+   'Keep the weight near your legs. Reverse the movement when you feel tension through the backs of your thighs, before your back starts to round.',
+   'Press through your feet and bring your hips forward until you stand tall. Avoid leaning back.']:null,
+  pec:[/machine/i.test(name)?'Adjust the seat until the grips are level with your chest. Rest your back on the pad and plant both feet.':'Set the two pulleys at chest height. Step forward into a steady split stance with one handle in each hand.',
+   'Set a small bend in each elbow. Keep that bend as you move.',
+   'Sweep both arms inward in matching arcs until your hands are close in front of your chest.',
+   'Open slowly, keeping your shoulders down. Stop before your upper arms drift behind your torso.'],
+  extend:['Line each knee up with the machine pivot. Adjust the roller to sit low on the front of your shins, above the ankles.',
+   'Sit back against the pad, take the handles and start with your knees bent.',
+   one?'Lift the pad with the working leg. Keep the other leg still.':'Lift the roller evenly with both legs. Keep your thighs in contact with the seat.',
+   'Pause just short of locking your knees. Lower smoothly, keeping tension on the pad.'+(one?' Switch legs after the set.':'')],
+  curlleg:['Align the machine pivots with your knees. Position the lower roller behind your lower legs, just above your heels.',
+   'Secure the thigh pad and hold the handles. Keep your hips on the seat.',
+   'Bend both knees to draw your heels under the seat. Keep your upper legs still.',
+   'Let the pad rise gradually until your legs are nearly straight. Avoid letting the weights drop.'],
+  standingcurl:['Line up the working knee with the pivot. Set the pad just above the heel.',
+   'Rest against the support and steady yourself on the handles.',
+   'Bend the working knee, bringing your heel toward your seat without moving your thigh forward.',
+   'Ease the weight down. Complete the set and switch legs.'],
+  lyingcurl:['Lie face down with your knees in line with the pivot and the roller above the backs of your heels.',
+   'Hold the handles and keep your hips in contact with the bench.',
+   'Draw your heels toward your glutes, keeping the rest of your body still.',
+   'Return gradually to the starting position without dropping the weight.']
+ }[pose]
+ return (steps||[...note.split(/(?<=\.)\s+(?=[A-Z])/),cue]).filter(Boolean).map(s=>'<li>'+s+'</li>').join('')
+}
+
 function liftGuide(name,brief=false){
  const {key,target,assist,opt}=anatomy(name)
  if(!opt)return ''
@@ -566,7 +605,7 @@ function liftGuide(name,brief=false){
   (brief?'':`<p class="pp-meta">Primary · ${target}${assist.length?' &nbsp; Assists · '+assist.join(', '):''}</p>
   <div class="pp-art">${exerciseArt(pose,name,true)}${motionButtons()}</div>
   <p class="pp-meta">${slotLabel(key,name)} · ${equip}</p>
-  <ol class="pp-form"><li>${note}</li><li>${cues[key]}</li></ol>
+  <h3 class="pp-instruction-title">How to do it</h3><ol class="pp-form">${studioSteps(name,pose,note,cues[key])}</ol>
   <p class="fine">${eq.includes(34)?'Log only the weight added to your belt. ':''}Use a light practice set first. Stop if you feel pain. Machines vary by model.</p>`)
 }
 let libraryFilter='',libraryQuery='',libraryGear=false
@@ -655,7 +694,7 @@ function workouts(){
  return heading('Your workout','Choose a split, then adapt it to your equipment.',btn('coach:training',ic('spark')+'Ask Pace AI','btn coach-cta')+'<button type="button" class="btn subtle" data-guide="library">Exercise library</button>'+btn('routinePrefs',ic('tune')+'<span>Customize</span>','btn dark'))+
  PaceWeek.bar(true)+Journal.bar()+(PaceWeek.rest()?PaceWeek.restView():'<div class="layout workout"><section><div class="session"><span class="eyebrow">'+placeName()+' · '+t.level+' · '+trainingTime(t)+'</span><h2>'+routineName()+'</h2><button type="button" class="btn focus-launch" data-focus="start">'+ic('Workouts',18)+(finished?'Review workout':t.done.length?'Resume workout':'Start workout')+ic('arrow',17)+'</button><span>'+(finished?'Session complete':t.done.length+' of '+items.length+' blocks done')+'</span><div class="track"><i style="width:'+t.done.length*100/items.length+'%"></i></div></div>'+
  (lifts.length?'<div class="lifting"><div class="between"><h3>Working sets</h3>'+btn('phase','Next session '+ic('next',15),'textbtn')+'</div><div class="chips">'+Object.entries(tot).map(([k,n])=>'<span>'+k+' · '+n+'</span>').join('')+'</div><p class="fine">Direct sets by primary muscle. Compound lifts also work other muscles. '+summaryText+' Rest long enough to repeat with good form. Reps are per side when applicable.</p></div>':gymStrength(t)?'<div class="pp-verify">Choose strength equipment to see your working sets. '+btn('gear:'+t.gym,'Select equipment','btn dark wide')+'</div>':'')+
- items.map((m,i)=>'<article class="exercise liftrow">'+(m.k?'<button type="button" data-do="lift:'+m.k+'" aria-label="See '+m.name+' diagram">'+exerciseArt(m.pose,m.name)+'</button>':exerciseArt(m.pose,m.name))+'<div><label><input type="checkbox" data-exercise="'+i+'" '+(t.done.includes(i)?'checked':'')+'>'+(m.k?'<span class="sr">Mark '+m.name+' done</span>':'<b>'+m.name+'</b>')+'</label>'+(m.k?'<button class="name-lift" type="button" data-do="lift:'+m.k+'">'+m.name+' '+ic('next',14)+'</button>':'')+'<span class="dose">'+(m.k?dose(m)+' · '+m.group:m.time+' minutes')+'</span><small>'+(m.k?m.pattern+' · ':'')+m.note+(m.isolated&&t.effort==='limit'?' Last set only · stop when form would break.':'')+'</small>'+(m.k?Journal.row(m):'')+'</div></article>').join('')+
+ items.map((m,i)=>'<article class="exercise liftrow">'+(m.k?'<button type="button" data-do="lift:'+m.k+'" aria-label="See '+m.name+' movement guide">'+exerciseArt(m.pose,m.name)+'</button>':exerciseArt(m.pose,m.name))+'<div><label><input type="checkbox" data-exercise="'+i+'" '+(t.done.includes(i)?'checked':'')+'>'+(m.k?'<span class="sr">Mark '+m.name+' done</span>':'<b>'+m.name+'</b>')+'</label>'+(m.k?'<button class="name-lift" type="button" data-do="lift:'+m.k+'">'+m.name+' '+ic('next',14)+'</button>':'')+'<span class="dose">'+(m.k?dose(m)+' · '+m.group:m.time+' minutes')+'</span><small>'+(m.k?m.pattern+' · ':'')+m.note+(m.isolated&&t.effort==='limit'?' Last set only · stop when form would break.':'')+'</small>'+(m.k?Journal.row(m):'')+'</div></article>').join('')+
  btn('again',ic('refresh',16)+'Reset progress','textbtn')+'</section><aside><section class="panel"><div class="between"><h2>Routine settings</h2>'+btn('gyms','Find a gym','textbtn')+'</div><div id="train">'+
  select('split','Split',Object.entries(splits),t.split)+sessionSelect(t)+
  rotationSelect(t)+selects('level','Experience',levels)+selects('figure','Guide figure',guides)+selects('place','Where',['Home','Gym'])+selects('kind','Workout style',['Strength','Calisthenics','Aerobic','Mixed'])+select('mins','Time available',durationChoices(t),t.mins)+
