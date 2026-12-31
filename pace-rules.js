@@ -4,7 +4,7 @@
 const PaceRules=(()=>{
  const foods='chicken beef fish salmon tuna turkey pork eggs beans yogurt cheddar pb rice oats pasta bread wraps bowls sandwich greens spinach avocado broccoli tomatoes corn banana berries potatoes tofu pizza'.split(' ')
  const enums={
-  period:['week'],basis:['portion','cart'],style:['home','mix','out'],goal:['maintain','muscle','gain','lose'],
+  period:['week'],basis:['portion','cart'],style:['home','mix','out'],goal:['maintain','muscle','gain','lose','recomp'],
   diet:['any','vegetarian','vegan','pescatarian','carnivore'],
   meal:['breakfast','lunch','dinner','snack','day'],prefer:['cheaper','protein','lighter','different'],
   mealDiet:['vegetarian','vegan','pescatarian','carnivore'],

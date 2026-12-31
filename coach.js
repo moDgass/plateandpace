@@ -1,8 +1,12 @@
 'use strict'
+function isRecomp(message){
+ const s=String(message).toLowerCase()
+ return /\b(?:recomp(?:osition)?|body recomposition)\b/.test(s)||(/\b(?:(?:los(?:e|ing)|burn(?:ing)?|drop(?:ping)?|reduc(?:e|ing)|cut(?:ting)?) (?:some |body )*(?:weight|fat)|fat loss)\b/.test(s)&&/\b(?:build(?:ing)?|gain(?:ing)?|add(?:ing)?|grow(?:ing)?) (?:some |more |lean )*muscle\b/.test(s))
+}
 // A local, editable intake. Only reviewed fields enter the planner.
 const PaceCoach=(()=>{
- const goals={maintain:'Maintain weight',muscle:'Build muscle',gain:'Gain weight & muscle',lose:'Lose weight'}
- const active=['Inactive','Lightly active','Active','Very active']
+ const goals={maintain:'Maintain weight',muscle:'Build muscle',gain:'Gain weight & muscle',recomp:'Lose fat & build muscle',lose:'Lose weight'}
+ const active=['Inactive','Low active','Active','Very active']
  const styles={home:'Cook at home',mix:'One meal out',out:'Two meals out'}
  const basis={portion:'Food eaten today',cart:'Whole grocery packages + orders'}
  const questions={
@@ -79,7 +83,8 @@ const PaceCoach=(()=>{
   const set=(k,value,show)=>{a[k]=value;mark(k,show)}
   const train=(k,value,label)=>{t[k]=value;d.workout=true;mark(k,label)}
   const endWorkout=/no workouts?|meals? only|skip (?:the )?workout|no exercise|(?:do not|don't|never) (?:work ?out|exercise|train)/.test(s)||step==='exercise'&&s==='no'
-  if(/gain (?:weight|mass)|bulk(?:ing)?\b|gain muscle and (?:gain )?weight/.test(s))set('goal','gain',goals.gain)
+  if(isRecomp(s))set('goal','recomp',goals.recomp)
+  else if(/gain (?:weight|mass)|bulk(?:ing)?\b|gain muscle and (?:gain )?weight/.test(s))set('goal','gain',goals.gain)
   else if(/\blos(e|ing) (?:some )?(weight|fat)|fat loss|weight loss|cutting\b/.test(s))set('goal','lose',goals.lose)
   else if(/\b(muscle|recomp|stronger|build strength|tone up)/.test(s))set('goal','muscle',goals.muscle)
   else if(/maintain|maintenance|stay (?:my|the same) weight/.test(s))set('goal','maintain',goals.maintain)

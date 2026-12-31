@@ -6,7 +6,7 @@ const PaceAI=(()=>{
  const available=()=>['https://plateandpace.pages.dev','https://modgass.github.io'].includes(location.origin)||['localhost','127.0.0.1'].includes(location.hostname)
  const gear={dumbbells:4,bench:11,bar:19,bands:20}
  const styles={home:'Cook at home',mix:'One meal out',out:'Two meals out'}
- const goals={maintain:'Maintain weight',muscle:'Build muscle',gain:'Gain weight & muscle',lose:'Lose weight'}
+ const goals={maintain:'Maintain weight',muscle:'Build muscle',gain:'Gain weight & muscle',recomp:'Lose fat & build muscle',lose:'Lose weight'}
  const txt=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;")
  const eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b)
  const snapshot=()=>({food:p,rows:plan,train:training,week:PaceWeek.snapshot()})
@@ -596,7 +596,7 @@ const PaceAI=(()=>{
   // Route personal setup details through the local parser and a confirmation first.
   const bio=/\b\d{2,3}(?:\.\d+)?\s*(?:lbs?|pounds?|kg|kilograms?|cm|inches|years? old)\b|\b[3-8]\s*(?:ft\b|foot|feet|'|′)\s*\d?/i.test(message)
   const intake=/\b(?:per month|monthly budget|a month|planet fitness|anytime fitness|gym|gyms)\b/i.test(message)&&/\b(?:i train|my (?:gym|weekly|monthly|budget)|my plan|workouts|lift|build|plan my|live in|i spend)\b/i.test(message)
-  if((bio||intake&&(!gearFor(training.gym)?.some(i=>i>=4)||/month/i.test(message)))&&!c.draft&&!/^(what|why|how|when|which|show|can i|do i)\b/i.test(message)){
+  if((bio||isRecomp(message)||intake&&(!gearFor(training.gym)?.some(i=>!PaceClubs.cardio(i))||/month|planet fitness|anytime fitness/i.test(message)))&&!c.draft&&!/^(what|why|how|when|which|show|can i|do i)\b/i.test(message)){
    stop();PaceSetup.fromMessage(message);return
   }
   if(!PaceStores.asks(message)&&!PaceRules.costQuestion(message)&&quick(message,c)){input.value='';return}

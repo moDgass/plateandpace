@@ -178,9 +178,10 @@ function rationale(kind,value,e=lastEstimate){
   const {sex,level,age,cm,kg,base,shift}=e
   const [a,b,c,d]=PP.energyFactors(sex,level)
   math=`<b>${base.toLocaleString('en-US')} kcal for estimated maintenance</b>
-   <p>${age} years · ${cm.toFixed(1)} cm · ${kg.toFixed(1)} kg · ${sex==='M'?'male':'female'} DRI equation. ${shift?'Your goal adjustment adds '+(shift>0?'+':'')+shift+' kcal, giving '+value+' kcal/day.':'The plan uses maintenance calories. Building muscle while maintaining weight adds no automatic surplus.'}</p>
+   <p>${age} years · ${cm.toFixed(1)} cm · ${kg.toFixed(1)} kg · ${sex==='M'?'male':'female'} DRI equation. ${shift?'Your goal adjustment adds '+(shift>0?'+':'')+shift+' kcal, giving '+value+' kcal/day.':e.goal==='recomp'?'For body recomposition, we start near maintenance to support resistance training while keeping scale weight fairly steady. Track progress over weeks. Fat loss and muscle gain are not guaranteed.':'The plan uses maintenance calories. Building muscle while maintaining weight adds no automatic surplus.'}</p>
+   ${activityBreakdown(e.activity)}${e.activity?'<p>Daily life alone · before adding training</p>':''}
    <div class="pp-math">${activityLabels.map((label,i)=>'<span class="'+(i===level?'chosen':'')+'">'+label+'<b>'+energy(sex,i,age,cm,kg)+' kcal</b></span>').join('')}</div>
-   <p>${activityLabels[level]} · ${a} − ${b} × ${age} + ${c} × ${cm.toFixed(2)} + ${d} × ${kg.toFixed(2)}. Rounded to the nearest 10 kcal.</p>`
+   <p>${e.activity?'Daily life baseline · ':''}${activityLabels[level]} · ${a} − ${b} × ${age} + ${c} × ${cm.toFixed(2)} + ${d} × ${kg.toFixed(2)}. Rounded to the nearest 10 kcal.</p>`
  }
  return math+'<p>Maintenance covers basic body functions, digestion, daily movement and training. Pick activity for your whole week. Very active means sustained activity most days, including physical work or long training sessions. Gym frequency alone can overstate it. Don’t add workout calories twice.</p><p>This is an adult estimate. Compare your trend over several weeks at a consistent intake and revisit activity if your weight drifts. A dietitian can help personalize it.</p>'+ext(refs.energy,'DRI equations and activity examples')
 }
@@ -530,7 +531,7 @@ function prefs(seed,near){
  <fieldset><legend>Ingredients to skip</legend><div class="checks">${Object.entries(excludes).map(([k,v])=>check('avoid',k,v,p.avoid.includes(k))).join('')}</div></fieldset>
  <p class="fine">Ingredient preferences only. Packaged extras are separate. Always check labels and cross-contact with the vendor for allergies.</p>
  <h3>What are your daily targets?</h3>
- ${select('goal','Your goal',[['maintain','Maintain weight'],['muscle','Build muscle, maintain weight'],['gain','Gain weight & muscle'],['lose','Lose weight']],p.goal)}
+ ${select('goal','Your goal',[['maintain','Maintain weight'],['muscle','Build muscle, maintain weight'],['gain','Gain weight & muscle'],['lose','Lose weight'],['recomp','Lose fat & build muscle']],p.goal)}
  <p class="fine">Enter your own goals or calculate an estimate below to fill both fields automatically.</p>
  <div class="split">${field('cal','Calories (kcal)',p.cal,1,20000)}${field('protein','Protein (g)',p.protein,1,1000)}</div>
  <div id="prefs-why">${whyTargets(p.cal,p.protein)}</div>
@@ -540,32 +541,93 @@ function prefs(seed,near){
  $('#calc').querySelectorAll('input').forEach(e=>{e.required=false;e.autocomplete='off'})
  $('#prefs').noValidate=true
  if(p.activity!=null)$('#prefs').elements.level.value=p.activity
+ activityForm($('#prefs'))
  budgetCaption($('#prefs'))
+}
+const dailyLevels=[
+ ['Desk or classes','Mostly seated, routine chores and short walks.'],
+ ['Some movement','Daily tasks plus about an hour of brisk walking or similar effort most days.'],
+ ['On the move','Substantial time walking or doing moderate physical work throughout the day.'],
+ ['Heavy sustained activity','Hours of demanding work, endurance training or comparable activity on most days.']
+]
+const activityInputs=['actMode','liftDays','liftMinutes','liftEffort','cardioDays','cardioMinutes','cardioEffort']
+function activityControls(){
+ const visits=[...Array(8)].map((_,i)=>[i,i?i+' day'+(i>1?'s':''):'None'])
+ const duration=(name,minutes)=>select(name,'Minutes per day',[10,15,20,25,30,40,45,50,60,75,90,105,120,150,180].map(n=>[n,n+' min']),minutes)
+ return '<section class="week-activity">'+select('actMode','How should I count activity?',[[0,'Whole week · one overall level'],[1,'Separate lifting & cardio']],0)+
+  '<p id="activity-help">Count your whole day. Lifting several days a week does not automatically mean very active. Use the separate option for lifting with little or no cardio.</p>'+
+  select('level','Overall activity',[['','Select a level'],...dailyLevels.map(([title],i)=>[i,activityLabels[i]+' · '+title])],'')+
+  '<p data-level-hint></p><details class="activity-levels"><summary>Compare the four levels</summary>'+dailyLevels.map(([title,why],i)=>'<p><b>'+activityLabels[i]+'</b> · '+why+'</p>').join('')+'</details>'+
+  '<div data-activity-parts hidden><div class="act-group"><b>'+ic('Workouts',17)+' Strength training</b><div class="split">'+select('liftDays','Lifting days per week',visits,0)+duration('liftMinutes',45)+'</div>'+
+   select('liftEffort','Typical lifting effort',[[3.5,'Regular sets with rest'],[6,'Vigorous, sustained lifting']],3.5)+'</div>'+
+  '<div class="act-group"><b>'+ic('run',17)+' Cardio</b><div class="split">'+select('cardioDays','Cardio days per week',visits,0)+duration('cardioMinutes',30)+'</div>'+
+   select('cardioEffort','Typical cardio effort',[[3.8,'Moderate walk'],[4.8,'Brisk walk'],[7.5,'Jog or similar effort']],4.8)+'</div>'+
+  '<p>Enter a typical week, excluding long breaks. Count each minute once. Leave cardio at None if you only lift.</p><p data-training-summary aria-live="polite"></p></div></section>'
+}
+function activityForm(f,values){
+ if(!f?.elements?.actMode)return
+ const el=f.elements
+ if(values)for(const k of activityInputs)if(values[k]!=null)el[k].value=String(values[k])
+ const separate=el.actMode.value==='1'
+ f.querySelector('[data-activity-parts]').hidden=!separate
+ f.querySelector('#activity-help').textContent=separate?'First choose a typical day outside of workouts. Exclude the lifting and cardio you’ll enter below.':'Include all movement and workouts. Gym frequency alone can overstate activity. Try separate estimates if you lift but do little cardio.'
+ el.level.parentNode.firstChild.textContent=separate?'Daily life outside training':'Overall activity'
+ f.querySelector('[data-level-hint]').textContent=el.level.value===''?'':dailyLevels[+el.level.value]?.[1]||''
+ for(const key of ['lift','cardio']){
+  const skip=!Number(el[key+'Days'].value)
+  for(const part of ['Effort','Minutes'])el[key+part].parentNode.hidden=skip
+ }
+ f.querySelector('[data-training-summary]').textContent='Weekly totals · '+(+el.liftDays.value*+el.liftMinutes.value)+' min lifting · '+(+el.cardioDays.value*+el.cardioMinutes.value)+' min cardio'
+}
+document.addEventListener('input',e=>{
+ const el=e.target
+ if(!el.closest('#calc')||![...activityInputs,'level'].includes(el.name))return
+ if(el.name==='actMode')el.form.elements.level.value=''
+ activityForm(el.form)
+})
+const activityState=f=>Object.fromEntries(activityInputs.map(n=>[n,Number(f.elements[n].value)]))
+function trainingEnergy(f,kg,v){
+ const a=activityState(f)
+ if(!a.actMode)return null
+ // Approximate net energy above quiet time. This is a planning heuristic
+ // shown separately from the published whole-day DRI calculation.
+ const delta=k=>Math.round(kg*(a[k+'Effort']-1.3)*a[k+'Days']*a[k+'Minutes']/420)
+ return {...a,baseline:v,lifting:delta('lift'),aerobic:delta('cardio')}
+}
+function activityBreakdown(t){
+ if(!t)return ''
+ const line=(label,n,days,minutes)=>'<span>'+label+' · '+(days?days+' × '+minutes+' min':'none')+'<b>+'+n+' kcal/day</b></span>'
+ return '<div class="act-estimate"><strong>Daily average across the week</strong><span>Everyday life<b>'+t.baseline+' kcal/day</b></span>'+
+  line('Lifting',t.lifting,t.liftDays,t.liftMinutes)+line('Cardio',t.aerobic,t.cardioDays,t.cardioMinutes)+'</div>'+
+  '<p class="fine">Approximation using typical effort from the '+ext('https://pacompendium.com/conditioning-exercise/','2024 Adult Compendium')+'. METs describe effort relative to rest. We subtract quiet time (1.3 METs) from each activity, multiply by weight in kg and hours per week, then divide by 7. '+(t.liftDays?'Lifting uses '+t.liftEffort+' METs. ':'')+(t.cardioDays?'Cardio uses '+t.cardioEffort+' METs. ':'')+'Actual effort, rest and daily movement vary. Most applicable to adults 19–59. The baseline and exercise adjustment are an approximation. Don’t add these workouts again.</p>'
 }
 function estimatorFields(){return ` <details id="calc"><summary>Estimate my calories & protein</summary>
  <p>Optional for adults 19+ who lift regularly. Skip this during pregnancy or breastfeeding, or if you need clinical guidance. Measurements stay in this tab and aren’t saved with the plan.</p>
  <div class="split">${select('sex','DRI equation',[['','Select'],['F','Female'],['M','Male']],'')}${field('age','Age (years)','',19,120)}
- ${select('units','Measurement system',[[0,'US · inches / lb'],[1,'Metric · cm / kg']],0)}${select('level','Activity level',[['','Select'],[0,'Inactive'],[1,'Low active'],[2,'Active'],[3,'Very active']],'')}
+ ${select('units','Measurement system',[[0,'US · inches / lb'],[1,'Metric · cm / kg']],0)}
  ${field('height','Height (inches)','',1,300,.1)}${field('weight','Weight (lb)','',1,1500,.1)}</div>
- <p class="fine">Count your whole day. Low active can mean daily tasks plus an hour of brisk walking. Save Very active for sustained high activity most days. Gym frequency alone can be misleading.</p>
+ ${activityControls()}
  ${btn('estimate','Calculate estimate','btn subtle wide')}<div id="result" role="status"></div>
  <p class="fine">${ext(refs.energy,'Health Canada equations')} · ${ext('https://pubmed.ncbi.nlm.nih.gov/28698222/','Protein research')} · 0.7 g/lb is an editable lifting target. Individual needs vary. Check your goals with a dietitian.</p></details>`}
+function goalShift(goal,kg,cm,base){
+ return goal==='gain'?300:goal==='lose'&&kg/(cm/100)**2>=25&&base>=2250?-250:0
+}
 function estimate(f=$('#prefs')){
  const d=new FormData(f),a=+d.get('age'),h=+d.get('height'),w=+d.get('weight'),metric=+d.get('units')
  const cm=metric?h:h*2.54,kg=metric?w:w*.45359237
  const good=d.get('sex')&&d.get('level')&&a>=19&&a<=120&&Number.isInteger(a)&&cm>=90&&cm<=260&&kg>=25&&kg<=400
  if(!good){f.dataset.estimate='changed';$('#result').textContent='Check equation, adult age, activity level and measurements in the selected units.';return}
- const v=energy(d.get('sex'),d.get('level'),a,cm,kg)
+ const baseline=energy(d.get('sex'),d.get('level'),a,cm,kg),activity=trainingEnergy(f,kg,baseline)
+ const v=activity?Math.round((baseline+activity.lifting+activity.aerobic)/10)*10:baseline
  const goal=d.get('goal'),protein=Math.round((metric?kg/.45359237:w)*.7)
- const bmi=kg/(cm/100)**2
- const shift=goal==='gain'?300:goal==='lose'&&bmi>=25&&v>=2250?-250:0
- const info=goal==='lose'&&!shift?'No automatic reduction for these inputs. Discuss a suitable goal with a clinician.':shift?'This illustration uses '+(shift>0?'+':'')+shift+' kcal for your goal. Adjust it to your needs.':'Uses estimated maintenance calories.'
+ const shift=goalShift(goal,kg,cm,v)
+ const info=goal==='recomp'?'Body recomposition starts at estimated maintenance. Keep lifting progressively and review strength, fit and weight trends over several weeks.':goal==='lose'&&!shift?'No automatic reduction for these inputs. Discuss a suitable goal with a clinician.':shift?'This illustration uses '+(shift>0?'+':'')+shift+' kcal for your goal. Adjust it to your needs.':'Uses estimated maintenance calories.'
  f.elements.cal.value=v+shift
  f.elements.protein.value=protein
  f.dataset.estimate='applied'
  if(f.querySelector('#prefs-why'))$('#prefs-why').hidden=true
- f.ppEstimate={cal:v+shift,protein,kg,lb:kg/.45359237,cm,age:a,sex:d.get('sex'),level:+d.get('level'),base:v,shift}
- $('#result').innerHTML=`<strong>Applied ${v+shift} kcal · ${protein} g protein / day</strong>${whyTargets(v+shift,protein,f.ppEstimate)}${info} Review your numbers before continuing. ${btn('targets','Review targets','textbtn')}`
+ f.ppEstimate={cal:v+shift,protein,kg,lb:kg/.45359237,cm,age:a,sex:d.get('sex'),level:+d.get('level'),base:v,shift,activity,goal}
+ $('#result').innerHTML=`<strong>Applied ${v+shift} kcal · ${protein} g protein / day</strong>${activityBreakdown(activity)}${whyTargets(v+shift,protein,f.ppEstimate)}${info} Review your numbers before continuing. ${btn('targets','Review targets','textbtn')}`
 }
 function nutrients(f){return '<div class="macros">'+['kcal','protein','carbs','fat'].map((l,j)=>'<span><strong>'+Number(f[j].toFixed(1))+(j?' g':'')+'</strong>'+l+'</span>').join('')+'</div>'}
 function amount(k,n){
@@ -822,10 +884,11 @@ function listLocation(){
  }
  mergePlaces(rows,ref)
  const known=[]
- for(const [id,slug] of [[2822,'bloomington-indiana-2822'],[1993,'seattle-washington-1993']]){
+ for(const [id,slug] of [[1993,'seattle-washington-1993']]){
   const r=rows.find(v=>v.name==='Anytime Fitness'&&v.link.includes('/gyms/'+id+'/'))
   if(r){r.gear=[0,1,2,3,4,5];r.link='https://www.anytimefitness.com/locations/'+slug}
  }
+ for(const r of rows)PaceClubs.identify(r)
  for(const [i,[name,sub,address,lat,lng,url]] of seeds.entries()){
   const d=miles([lat,lng]);if(d>51)continue
   known.push({name,addr:address+', MA',type:'Gyms',town:sub,link:url,xy:[lat,lng],d,seed:i,key:'verified'+i})
@@ -836,7 +899,7 @@ function listLocation(){
   r.id=id
   r.map=maps(r.xy.join(','))
   if(r.type==='Gyms'){
-   const g=r.seed!==undefined?seeds[r.seed]:[r.name,r.town||r.addr,r.addr,...r.xy,homepage(r),r.gear||[],r.gear?'The branch lists these options. Confirm access on arrival.':'No machine list on file for this branch. Confirm equipment at the club or tick what you have seen.']
+   const g=r.seed!==undefined?seeds[r.seed]:[r.name,r.town||r.addr,r.addr,...r.xy,homepage(r),r.gear||[],r.gear?'The branch lists these options. Confirm access on arrival.':'No machine list on file for this branch. Confirm equipment at the club or tick what you have seen.',r.profile]
    r.gym=gyms.push(g)-1
   }
  }
@@ -948,7 +1011,7 @@ function placeCards(){
  return `<div class="between results"><b aria-live="polite">${hits.length} ${hits.length===1?'location':'locations'}</b>${btn('maps','More on Maps '+ic('external',14),'textbtn')}</div><div class="places">`+
  hits.slice(0,placeLimit).map(r=>{
   const eat=r.type==='Restaurants',gym=r.type==='Gyms',items=eat?menuItems(r):[],b=items[0]?.branch
-  const title=gym?'Equipment & routine':eat?guideRows(r).length||items.length||r.quote||r.savedDishes?'View menu':'Find a similar dish':'Browse products'
+  const title=gym?(r.profile?'Use club equipment':'Equipment & routine'):eat?guideRows(r).length||items.length||r.quote||r.savedDishes?'View menu':'Find a similar dish':'Browse products'
   const action=(gym?'gear:':eat?'restaurant:':'market:')+(gym?r.gym:r.id)
   const quoted=r.quote?menuCount(r):r.shop?FRESH[r.shop][1].length:(r.store?.[5].length||0)+marketCount(r)
   return `<article class="panel place"><div class="between"><span class="badge">${ic(gym?'Workouts':eat?'Meals':'bag',23)}</span><b>${r.d<.1?'&lt;0.1':'~'+r.d.toFixed(1)} mi</b></div><h3><button data-do="${action}">${r.name}</button></h3><p>${r.addr}</p>
@@ -986,13 +1049,16 @@ async function loadPlaces(){
 const gearFor=i=>training.gear[i]??gyms[i][6]
 function gearSummary(i){
  const g=gearFor(i)
+ const c=PaceClubs.get(gyms[i]?.[8])
+ if(c)return PaceClubs.summary(c,g)+' · '+g.slice(0,4).map(n=>machines[n]).join(', ')+(g.length>4?' + '+(g.length-4)+' more':'')
  return g.length?(training.gear[i]?'Your list · ':'Club lists · ')+g.map(n=>machines[n]).join(', '):'Equipment unconfirmed · check at the club'
 }
 function gear(i){
  const [name,sub,address,,,url,known,note]=gyms[i]
- modal(name+' · '+sub,`<p>${address} ${url&&!url.includes('google.com/maps')&&!url.includes('openstreetmap.org')?ext(url,'Official site'):''}</p>
- <p>${note}</p><p class="fine">${known.length?'Listed by this club: '+known.map(k=>machines[k]).join(', ')+'.':'An empty list means unknown availability.'} Choose only equipment you can use today.</p>
- <form id="gear" data-index="${i}">${kitPicker("machine",gearFor(i))}
+ const club=gyms[i][8]
+ modal(name+(club?' · '+PaceClubs.get(club).short:' · '+sub),`<p>${address} ${!club&&url&&!url.includes('google.com/maps')&&!url.includes('openstreetmap.org')?ext(url,'Official site'):''}</p>
+ ${club?'':`<p>${note}</p><p class="fine">${known.length?'Listed by this club: '+known.map(k=>machines[k]).join(', ')+'.':'An empty list means unknown availability.'} Choose only equipment you can use today.</p>`}
+ <form id="gear" data-index="${i}">${PaceClubs.picker(club,"machine",gearFor(i))}
  <p class="fine">${cloudPlan()?'Your equipment choices sync with your routine. Your club name stays here.':'Your checkmarks only affect this session and never change public listings.'} Unchecked machines stay out of the routine.</p>${submit('Use this gym')}</form>`)
 }
 const placeName=()=>training.place==='Home'?'At home':gyms[training.gym]?.[0]||'Gym'
@@ -1162,7 +1228,7 @@ document.addEventListener('click',e=>{
   }
   cart();break
  }
- case 'phase':if(PaceWeek.active()){PaceWeek.advance();break}if(training.phase)training.visit=((training.visit||0)+1)%cycleSize(training);training.phase=1-training.phase;training.done=[];Journal.persist();render();$('.session').scrollIntoView({block:'start'});break
+ case 'phase':if(PaceWeek.active()){PaceWeek.advance();break}if(training.split==='full'||training.phase)training.visit=((training.visit||0)+1)%cycleSize(training);training.phase=1-training.phase;training.done=[];Journal.persist();render();$('.session').scrollIntoView({block:'start'});break
  case 'lift':workoutAdjust(x);break
  case 'routinePrefs':setupRoutine();break
  case 'again':training.done=[];Journal.persist();render();break
@@ -1254,10 +1320,11 @@ document.addEventListener('change',e=>{
   if(!['mins','figure','unit'].includes(el.name))training.swaps={}
   if(el.name==='level'){training.sets={};training.effort=el.value==='Beginner'?'easy':'hard'}
   if(el.name==='figure'||el.name==='unit'){training[el.name]=el.value;Journal.persist();render();$('#train [name='+el.name+']')?.focus();return}
-  if(el.name==='split')training.phase=0
+  if(el.name==='split'){training.phase=0;training.visit=0}
   training[el.name]=['gym','mins','phase','offset'].includes(el.name)?+el.value:el.value
+  if(el.name==='split'||el.name==='phase')training.visit=PaceWeek.sessionVisit(training)
   if(el.name!==`phase`)PaceWeek.clearChecks();training.done=[];Journal.persist();render();$('#train [name='+el.name+']')?.focus({preventScroll:true})
-  if(['gym','place','kind'].includes(el.name)&&gymStrength(training)&&!gearFor(training.gym)?.some(n=>n>=4))gear(training.gym)
+  if(['gym','place','kind'].includes(el.name)&&gymStrength(training)&&!gearFor(training.gym)?.some(n=>!PaceClubs.cardio(n)))gear(training.gym)
  }
  if(el.dataset.exercise!==undefined){
   const i=+el.dataset.exercise;training.done=el.checked?[...training.done,i]:training.done.filter(x=>x!==i)
@@ -1287,7 +1354,7 @@ document.addEventListener('submit',e=>{
  if(f.id==='order'){placeOrder(i,d);return}
  if(f.id==='routinePrefs'){
   applyRoutine(d)
-  if(gymStrength(training)&&!gearFor(training.gym)?.some(n=>n>=4)){gear(training.gym);return}
+  if(gymStrength(training)&&!gearFor(training.gym)?.some(n=>!PaceClubs.cardio(n))){gear(training.gym);return}
   go('Workouts');return
  }
  if(f.id==='lift'){
@@ -1306,7 +1373,7 @@ document.addEventListener('submit',e=>{
   if(!Math.floor(Math.round(+v('budget')*100)/(v('period')==='week'?7:1))){f.querySelector('.error').textContent='Enter at least one cent per day.';return}
   if(v('basis')==='portion'&&!f.elements.checkoutCap.reportValidity())return
   if(f.dataset.coach)PaceCoach.reviewLocation()
-  const next={...p,cookLimit:+v('cookLimit')||0,rotation:f.elements.rotation?.value||p.rotation||'balanced',custom:true,sampleGoals:false,goal:v('goal'),skips:d.getAll('skips'),activity:v('level')!==''?+v('level'):null,likes:d.getAll('likes'),people:+v('people'),budget:Math.round(v('budget')*100),cal:+v('cal'),protein:+v('protein'),style:v('style'),favorite:favorites().includes(v('favorite'))?v('favorite'):'Any',basis:v('basis'),count:+v('count'),diet:v('diet'),veg:v('diet')==='vegetarian',avoid:d.getAll('avoid')}
+  const next={...p,cookLimit:+v('cookLimit')||0,rotation:f.elements.rotation?.value||p.rotation||'balanced',custom:true,sampleGoals:false,goal:v('goal'),skips:d.getAll('skips'),activity:v('actMode')!=='1'&&v('level')!==''?+v('level'):null,likes:d.getAll('likes'),people:+v('people'),budget:Math.round(v('budget')*100),cal:+v('cal'),protein:+v('protein'),style:v('style'),favorite:favorites().includes(v('favorite'))?v('favorite'):'Any',basis:v('basis'),count:+v('count'),diet:v('diet'),veg:v('diet')==='vegetarian',avoid:d.getAll('avoid')}
   if(v('basis')==='portion'&&!f.elements.checkoutCap.reportValidity())return
   if(v('checkoutCap')&&v('basis')==='portion')next.checkoutCap=Math.round(100*v('checkoutCap'))
   else delete next.checkoutCap
@@ -1340,8 +1407,8 @@ document.addEventListener('submit',e=>{
  if(f.id==='gear'){
   if(!d.getAll('machine').length&&training.kind!=='Calisthenics'){toast('Choose equipment first, or choose Calisthenics for bodyweight training.');return}
   training.place='Gym';training.swaps={};training.gear[i]=d.getAll('machine').map(Number);training.gym=i;training.done=[]
-  if(training.gear[i].length&&training.gear[i].every(n=>n<4))training.kind='Aerobic'
-  else if(training.kind==='Aerobic'&&training.gear[i].every(n=>n>=4))training.kind='Strength'
+  if(training.gear[i].length&&training.gear[i].every(PaceClubs.cardio))training.kind='Aerobic'
+  else if(training.kind==='Aerobic'&&training.gear[i].every(n=>!PaceClubs.cardio(n)))training.kind='Strength'
   PaceWeek.clearChecks();Journal.persist();go('Workouts');return
  }
  if(f.id==='cart'){p=quote();groceryEdits();setShoppingSource()}
@@ -1445,6 +1512,7 @@ function openLocationLink(){
 }
 async function start(){
  if(!location.hash||location.hash==='#setup')main.innerHTML='<section class="pace-loading" role="status">'+ic('spark',28)+'<strong>Pace AI</strong><span>Getting your planner ready…</span></section>'
+ PaceClubs.load()
  const prices=PaceRoads.refresh()
  try{await loadPlaces()}catch{
   $('#location').disabled=true

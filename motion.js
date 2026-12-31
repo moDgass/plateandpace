@@ -99,7 +99,7 @@ const GuideArt=(()=>{
  function draw(pose,name,step=1,large=false){
   const f=training.figure==='Female',ink='#173434',metal='#668783',pad='#244748',bolt='#d4fd83',deep='#819996',skin='#d8e4df',hi='#f7fff9'
   let [hx,hy,x,y,b,z,k,u,a,o,j,v,g,h,E,W,I,L]=points(pose,['presslegs','over'].includes(pose)?1-step:step)
-  let [e,w,i,l]=/Goblet/.test(name)?[x+6,y+16,x+10,y+5]:/Dumbbell (?:split )?squat/.test(name)?[x+5,y+17,x+5,y+34]:/squat/i.test(name)&&/Barbell|Smith/.test(name)?[x-4,y+16,x+5,y]:[E,W,I,L]
+  let [e,w,i,l]=/goblet/i.test(name)?[x+6,y+16,x+10,y+5]:/Dumbbell (?:split )?squat/.test(name)?[x+5,y+17,x+5,y+34]:/squat/i.test(name)&&/Barbell|Smith/.test(name)?[x-4,y+16,x+5,y]:[E,W,I,L]
   if(pose==='lat'&&/Close-grip/.test(name)){i=60;e=65}
   if(pose==='abduct'||pose==='adduct'){e=68;w=46;i=69;l=62}
   if(name==='Dumbbell calf raise'){e=x+7;w=y+18;i=x+7;l=y+34}
@@ -229,7 +229,7 @@ const GuideArt=(()=>{
    const bell=/dumbbell|hammer curl|goblet|weighted decline|Close-grip floor press/i.test(name)
    return segment(X,Y,U,V,4.3*size,2.8,'Biceps','Triceps',far)+segment(U,V,H,J,3.38*size,1.93,'Forearms','Forearms',far)+
     disk(X,Y,5*size,tone('Shoulders',far))+line(`M${X-2.9} ${Y-1}q2 -4 5 -2`,.8,large?hi:'#6bc6a5')+
-    disk(H,J,2.66,large?skin:'#166759')+(bell&&(!far||front||!(/goblet|overhead|preacher|supported|decline/i.test(name)))?plate(H,J,5.1):'')
+    disk(H,J,2.66,large?skin:'#166759')+(bell&&(!far||front||!(/goblet|overhead|preacher|supported|decline/i.test(name)))?(/kettlebell/i.test(name)?disk(H,J+2.5,4.7,ink)+disk(H,J+2.5,3,metal)+disk(H,J+8,5.4,ink)+disk(H,J+8,4.6,'#355a56'):plate(H,J,5.1)):'')
   }
   if(/Barbell|Smith|Incline barbell/i.test(name)){
    const plateX=front?50:i

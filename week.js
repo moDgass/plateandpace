@@ -93,7 +93,8 @@ const PaceWeek=(()=>{
   return Array.from({length:7},(_,i)=>days.includes(i)?(days.indexOf(i)+phase)%2:null)
  }
  const frequency=w=>w.phases.filter(v=>v!=null).length
- const session=(w,t,i)=>w.phases[i]==null?null:{...t,phase:w.phases[i],visit:w.phases.slice(0,i).filter(v=>v===w.phases[i]).length}
+ const session=(w,t,i)=>w.phases[i]==null?null:{...t,phase:w.phases[i],visit:w.phases.slice(0,i).filter(v=>t.split==='full'?v!=null:v===w.phases[i]).length}
+ const sessionVisit=t=>current?session(current,t,current.index)?.visit??0:0
  const label=(w,t,i)=>session(w,t,i)?routineName(session(w,t,i)):frequency(w)?'Rest day':'Meals only'
  const title=()=>date(current,current.index)
  const rest=()=>current&&current.phases[current.index]==null
@@ -489,7 +490,7 @@ const PaceWeek=(()=>{
   if(!checkTraining(w,training)){toast('Choose equipment for both sessions in Workouts first.');return}
   install(w);Journal.persist();update('Training days updated')
  })
- return {active,budget,all,basket,quoteGaps,calculate,rowsAt,dayKey,date,label,todayIndex,jump,trip:()=>current?.trip,setTrip:value=>{if(current)current.trip=value},extras,localDate,start,frequency,trainingCount,schedule,session,checkTraining,create,withPrices,
+ return {sessionVisit,active,budget,all,basket,quoteGaps,calculate,rowsAt,dayKey,date,label,todayIndex,jump,trip:()=>current?.trip,setTrip:value=>{if(current)current.trip=value},extras,localDate,start,frequency,trainingCount,schedule,session,checkTraining,create,withPrices,
   restore,restoreChecks,progress,clearChecks,align,install,sync,snapshot,record,replaceArea,overview,bar,storeInfo,daySummary,workoutName,
   title,rest,restView,advance,show,editDays,refit,shopLink,shopping,index:()=>current?.index||0}
 })()

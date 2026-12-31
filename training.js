@@ -92,13 +92,217 @@ for(const [key,...variation] of [
 // Append only. Gym inventories and saved sessions use these numeric IDs.
 PP.machines[13]='Seated leg curl'
 PP.machines.push('Barbell & plates','Hack squat','Pec deck / chest fly','Standing leg curl','Single-leg extension','Seated calf raise','Decline bench','Ab crunch machine','Rotary torso machine','Chest-supported row machine','Shoulder press machine','Preacher bench','Dip bars','Weight belt & plates','Close-grip handle','Lying leg curl','Incline chest press machine','Preacher curl machine','Lateral raise machine','Assisted pull-up / dip','Rope attachment','Plate-loaded high row','Cable crossover','Biceps curl machine','Triceps extension machine','Horizontal leg press','Standing calf raise','Dual pulley row','Belt squat','Pendulum squat')
+PP.machines.push('Kettlebells','Stair climber')
+// Match branch URLs and coordinates together. A chain name alone says
+// nothing about which machines the member actually has access to.
+const PaceClubs=(()=>{
+ const profiles={
+ "pf3477": {
+  "name": "Planet Fitness",
+  "street": "3477 W 3rd St",
+  "short": "W 3rd St",
+  "city": "Bloomington",
+  "state": "IN",
+  "zip": "47404",
+  "latitude": 39.162546,
+  "longitude": -86.578202,
+  "sourceId": "node/5754954598",
+  "url": "https://www.planetfitness.com/gyms/bloomington",
+  "listed": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   10,
+   14,
+   21,
+   52
+  ],
+  "examples": [
+   6,
+   18,
+   20,
+   22,
+   51
+  ],
+  "more": [
+   0,
+   4,
+   5,
+   8,
+   9,
+   10,
+   11,
+   12,
+   13,
+   14,
+   15,
+   16
+  ],
+  "asOf": "2026-12-31"
+ },
+ "af2822": {
+  "name": "Anytime Fitness",
+  "street": "2894 E 3rd St, Ste 160",
+  "short": "E 3rd St",
+  "city": "Bloomington",
+  "state": "IN",
+  "zip": "47401",
+  "latitude": 39.1621,
+  "longitude": -86.4965,
+  "sourceId": "/gyms/2822/",
+  "url": "https://www.anytimefitness.com/locations/bloomington-indiana-2822",
+  "listed": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   20,
+   21,
+   51,
+   52
+  ],
+  "examples": [],
+  "more": [
+   0,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7
+  ],
+  "asOf": "2026-12-31"
+ },
+ "af5471": {
+  "name": "Anytime Fitness",
+  "street": "4264 N Cypress Ln",
+  "short": "Cypress Ln · Ellettsville",
+  "city": "Bloomington",
+  "state": "IN",
+  "zip": "47404",
+  "latitude": 39.2141,
+  "longitude": -86.5901,
+  "sourceId": "/gyms/5471/",
+  "url": "https://www.anytimefitness.com/locations/bloomington-indiana-5471",
+  "listed": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   20,
+   21,
+   51,
+   52
+  ],
+  "examples": [],
+  "more": [
+   3,
+   4,
+   5,
+   6,
+   7
+  ],
+  "asOf": "2026-12-31"
+ }
+}
+ const details=["Plate-loaded equipment","Cable crossover","Spin bikes","Suspension trainer","Battle ropes","Medicine balls","Plyometric boxes","Multi-function rack","Recumbent bike","Upright bike","Recumbent stepper","Arc trainer","Arm ergometer","Selectorized machines","Stretching room","Supine bench press","Bodyweight machines"]
+ const cardio=n=>n<4||n===52
+ const sameKit=(a,b)=>a.length===b.length&&a.every(v=>b.includes(v))
+ function identify(row){
+  if(row.type!=='Gyms')return
+  const entry=Object.entries(profiles).find(([,c])=>row.name===c.name&&
+   Math.abs(row.xy[0]-c.latitude)<.002&&Math.abs(row.xy[1]-c.longitude)<.002&&
+   (row.link===c.url||row.link==='https://www.openstreetmap.org/'+c.sourceId||
+    row.link?.startsWith('https://www.anytimefitness.com'+c.sourceId)))
+  if(!entry)return
+  const [key,c]=entry
+  Object.assign(row,{link:c.url,osm:false,street:c.street,town:c.city,state:c.state,
+   addr:c.street+', '+c.city+', '+c.state+' '+c.zip,profile:key,gear:[...c.listed]})
+ }
+ async function load(){
+  const live='https://plateandpace.pages.dev'
+  if(![live,'https://modgass.github.io'].includes(location.origin))return
+  const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),10000)
+  try{
+   const r=await fetch(live+'/api/gym-equipment',{signal:ctrl.signal,credentials:'omit',referrerPolicy:'no-referrer',redirect:'error'})
+   if(!r.ok||!r.headers.get('content-type')?.includes('application/json'))return
+   const data=await r.json()
+   const codes=(a,max)=>Array.isArray(a)&&a.length<=max&&a.every(n=>Number.isInteger(n)&&n>=0&&n<max)&&new Set(a).size===a.length
+   if(data?.schema!==1)return
+   for(const [id,c] of Object.entries(profiles)){
+    const item=data.clubs?.[id]
+    if(!item||!['checked','cached'].includes(item.status)||!/^\d{4}-\d\d-\d\d$/.test(item.asOf)||item.asOf<c.asOf||
+     !(Date.parse(item.asOf)<=Date.now()+86400000)||!codes(item.listed,53)||item.listed.length<5||
+     !codes(item.examples,53)||!codes(item.more,details.length)||item.examples.some(i=>item.listed.includes(i)))continue
+    const {listed,examples,more,asOf}=item
+    Object.assign(c,{listed,examples,more,asOf})
+    for(const [idx,g] of PP.gyms.entries()){
+     if(g[8]!==id)continue
+     // Keep a workout already under way stable. Changes remain available
+     // via Use club list, even if the user has previously removed a lift.
+     if(training.place==='Gym'&&training.gym===idx&&!training.gear[idx]&&!sameKit(g[6],listed))training.gear[idx]=g[6].slice()
+     g[6]=listed.slice()
+    }
+   }
+  }catch{}finally{clearTimeout(timer)}
+ }
+ const get=id=>Object.hasOwn(profiles,id)?profiles[id]:null
+ const summary=(c,gear)=>sameKit(c.listed,gear)?gear.length+' preselected from the club list':gear.length+' selected · customized'
+ const note=c=>'Club page checked '+new Date(c.asOf+'T12:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'})
+ function picker(id,field,gear){
+  const c=get(id)
+  if(!c)return kitPicker(field,gear)
+  const tags=gear.map(i=>'<span>'+machines[i]+'</span>').join('')
+  const extra=c.more.length?'<details class="club-more"><summary>Other features listed</summary><p>'+c.more.map(i=>details[i]).join(' · ')+'. Includes equipment categories and examples. These don’t add specific exercises.</p></details>':''
+  return '<section class="club-panel" data-branch="'+id+'">'+
+   '<div class="club-head">'+ic('check',18)+'<b aria-live="polite" data-club-count>'+summary(c,gear)+'</b></div>'+
+   '<div class="club-tags" data-club-tags>'+tags+'</div>'+
+   '<div class="club-source">'+ext(c.url,'Official club page')+'<span>'+note(c)+'</span></div>'+
+   '<p>Ready to plan. You can remove a machine if it’s busy, out of service or missing. The club’s list may be incomplete.</p>'+
+   (c.examples.length?'<div class="club-examples"><b>Confirm before adding</b><p>This club shows these as examples. Tap only the ones you’ve seen.</p>'+
+    c.examples.map(i=>'<button type="button" data-club-extra="'+i+'" aria-pressed="'+gear.includes(i)+'">'+machines[i]+'</button>').join('')+'</div>':'')+
+   extra+'<button type="button" class="textbtn" data-restore-club>Use club list</button>'+
+   '<details class="club-edit"><summary>Edit all equipment</summary>'+kitPicker(field,gear)+'</details></section>'
+ }
+ function update(panel){
+  const c=get(panel.dataset.branch)
+  const ids=[...panel.querySelectorAll('input[type=checkbox]:checked')].map(el=>+el.value)
+  panel.querySelector('[data-club-count]').textContent=summary(c,ids)
+  const tags=panel.querySelector('[data-club-tags]')
+  tags.replaceChildren(...ids.map(n=>{const e=document.createElement('span');e.textContent=machines[n];return e}))
+  for(const b of panel.querySelectorAll('[data-club-extra]'))b.setAttribute('aria-pressed',String(ids.includes(+b.dataset.clubExtra)))
+ }
+ document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-restore-club],[data-club-extra]')
+  if(!b)return
+  const panel=b.closest('[data-branch]'),inputs=panel.querySelectorAll('input[type=checkbox]')
+  const c=get(panel.dataset.branch)
+  if(b.hasAttribute('data-restore-club')){
+   for(const input of inputs)input.checked=c.listed.includes(+input.value)
+  }else{
+   const input=panel.querySelector('input[value="'+b.dataset.clubExtra+'"]')
+   if(!input)return
+   input.checked=!input.checked
+  }
+  panel.querySelector('[data-kit-search]').value=''
+  inputs[0].dispatchEvent(new Event('input',{bubbles:true}))
+ })
+ return {load,get,cardio,identify,picker,summary,update}
+})()
 const kitSections=[
- ['Free weights & supports',[4,21,5,10,11,27,32,19,33,34,40,20]],
+ ['Free weights & supports',[4,21,5,10,11,27,32,19,33,34,40,20,51]],
  ['Cables & attachments',[14,43,41,35,48]],
  ['Chest & shoulders',[7,23,37,31,39]],
  ['Back & arms',[15,30,8,42,9,38,44,45]],
  ['Legs & calves',[6,46,22,49,50,12,25,13,24,36,16,17,18,26,47]],
- ['Core',[28,29]],['Cardio',[0,1,2,3]]
+ ['Core',[28,29]],['Cardio',[0,1,2,3,52]]
 ]
 function kitPicker(name,selected){
  const preset=selected.length?selected:[]
@@ -120,6 +324,8 @@ function onKit(e){
  for(const input of inputs)input.closest('label').hidden=!machines[input.value].toLowerCase().includes(search)
  for(const section of box.querySelectorAll('fieldset'))section.hidden=!section.querySelector('label:not([hidden])')
  box.querySelector('[data-kit-count]').textContent=inputs.filter(i=>i.checked).length+' selected'
+ const panel=box.closest('.club-panel')
+ if(panel)PaceClubs.update(panel)
 }
 document.addEventListener('click',onKit)
 document.addEventListener('input',onKit)
@@ -172,19 +378,24 @@ for(const [key,name,pose,equipment,cue,isolation] of [
  ['core','Machine oblique rotation','twist',[29],'Secure the pelvis and choose a light resistance. Rotate smoothly in a short pain-free arc. Repeat on both sides.',true],
  ['core','Dumbbell side bend','bend',[4],'Stand tall with one dumbbell. Lower a short distance to the side without twisting, then return upright. Switch sides.']
 ])patterns[key][2].push([name,pose,equipment,cue,isolation])
+patterns.quad[2].push(['Kettlebell goblet squat','squat',[51],'Hold the sides of the handle at chest height. Keep your feet planted and knees tracking over your toes. Stand tall without leaning back.'])
 const rotations=[['same','Repeat the same lifts'],['ab','Alternate A / B'],['abc','Rotate A / B / C']]
-const rotationSelect=t=>'<div class="pp-cycle" '+(t.split==='upper'?'':'hidden')+'>'+select('variation','Exercise rotation',rotations,t.variation||'same')+select('offset','First pair this week',Array.from('ABC').slice(0,cycleSize(t)).map((v,i)=>[i,'Upper / lower '+v]),t.offset||0)+'</div>'
+const rotationChoices=t=>Array.from('ABC').slice(0,cycleSize(t)).map((v,i)=>[i,'Version '+v])
+const rotationSelect=t=>'<div class="pp-cycle" '+(t.kind==='Aerobic'?'hidden':'')+'>'+select('variation','Exercise rotation',rotations,t.variation||'same')+'<div data-first-rotation '+(cycleSize(t)<2?'hidden':'')+'>'+select('offset','Start this week with',rotationChoices(t),t.offset||0)+'</div></div>'
+const sessionSelect=t=>'<div data-phase-select '+(t.split==='full'?'hidden':'')+'>'+select('phase','Session',phases[t.split].map((s,i)=>[i,s]),t.phase)+'</div>'
 document.addEventListener('change',e=>{
  const f=e.target.closest('form,#train'),box=f?.querySelector('.pp-cycle')
  if(!box)return
- if(e.target.name==='split')box.hidden=e.target.value!=='upper'
+ if(e.target.name==='kind')box.hidden=e.target.value==='Aerobic'
+ if(e.target.name==='split'&&f.querySelector('[data-phase-select]'))f.querySelector('[data-phase-select]').hidden=e.target.value==='full'
  if(e.target.name==='variation'){
-  const n=cycleSize({split:'upper',variation:e.target.value})
-  box.querySelector('[name=offset]').innerHTML=options(Array.from('ABC').slice(0,n).map((v,i)=>[i,'Upper / lower '+v]),0)
+  const choices=rotationChoices({variation:e.target.value})
+  box.querySelector('[name=offset]').innerHTML=options(choices,0)
+  box.querySelector('[data-first-rotation]').hidden=choices.length===1
  }
 })
 const gymStrength=t=>t.place==='Gym'&&t.kind!=='Calisthenics'&&t.kind!=='Aerobic'
-const cycleSize=t=>t.split!=='upper'?1:t.variation==='abc'?3:t.variation==='ab'?2:1
+const cycleSize=t=>t.variation==='abc'?3:t.variation==='ab'?2:1
 const visit=t=>((t.visit||0)+(t.offset||0))%cycleSize(t)
 const swapKey=(k,t)=>cycleSize(t)>1?k+'_'+visit(t):k
 const muscleGroup=(k,name)=>k==='hips'?(/adduction/i.test(name)?'Adductors':'Abductors'):patterns[k][0]
@@ -263,17 +474,22 @@ function repRange(m,t=training){
 }
 function dose(m){return m.sets+' × '+repRange(m).join('–')+' reps'}
 function routineName(t=training){
- return t.kind==='Aerobic'?'Cardio intervals':phases[t.split][t.phase]+(cycleSize(t)>1?' '+('ABC'[visit(t)]):'')+(t.kind==='Mixed'?' + cardio':'')
+ return t.kind==='Aerobic'?'Cardio intervals':(t.split==='full'?'Full body':phases[t.split][t.phase])+(cycleSize(t)>1?' '+('ABC'[visit(t)]):'')+(t.kind==='Mixed'?' + cardio':'')
 }
 function routine(t=training){
- const indices=t.place==='Gym'?(t.gear[t.gym]??gyms[t.gym]?.[6]??[]):[],cardio=indices.find(i=>i<4)
+ const indices=t.place==='Gym'?(t.gear[t.gym]??gyms[t.gym]?.[6]??[]):[],cardio=indices.find(PaceClubs.cardio)
  const aerobic={name:machines[cardio]||'Brisk marching',pose:['march','cycle','march','seatedrow'][cardio]||'march',note:'Alternate an easy minute with a slightly brisker minute. Keep a conversational pace.',time:t.kind==='Aerobic'?(t.mins||38)-8:6}
  const warm=warmup(t)
  const cool={name:'Cool down',pose:'walk',note:'Walk easily and let your breathing settle.',time:3}
  if(t.kind==='Aerobic')return [warm,aerobic,cool]
  const cap=t.mins?Math.max(1,Math.floor((t.mins-8-(t.kind==='Mixed'?6:0))/4)):Infinity
  const list=[],seen=new Set(),groups={}
- const order=t.split!=='upper'?sessions[t.split][t.phase]:t.phase?['quad','hinge','curlleg','knee','calf','hips','core']:['chest','row','overhead','incline','vertical','biceps','triceps','shoulder','core']
+ const fullOrders=[
+  ['quad','chest','row','hinge','shoulder','biceps','triceps','calf','core'],
+  ['quad','row','chest','curlleg','hinge','overhead','vertical','shoulder','core'],
+  ['hinge','chest','vertical','quad','row','shoulder','triceps','biceps','calf','core']
+ ]
+ const order=t.split==='full'?fullOrders[visit(t)]:t.split!=='upper'?sessions[t.split][t.phase]:t.phase?['quad','hinge','curlleg','knee','calf','hips','core']:['chest','row','overhead','incline','vertical','biceps','triceps','shoulder','core']
  for(const k of order){
   const options=eligible(k,t)
   if(!options.length)continue
@@ -296,7 +512,7 @@ function routine(t=training){
  return [warm,...list,...(t.kind==='Mixed'?[aerobic]:[]),cool]
 }
 function workoutControls(t=training){
- return '<div class="split">'+select('split','Routine split',Object.entries(splits),t.split)+select('phase','Session',phases[t.split].map((s,i)=>[i,s]),t.phase)+'</div>'+rotationSelect(t)+'<p class="fine">'+(t.split==='full'?'FBEOD · Alternate A and B, leaving a rest day between sessions.':t.split==='upper'?'Alternate upper and lower days, with recovery days as needed.':'Push pairs with quads. Pull pairs with hamstrings. Allow time for recovery.')+'</p>'
+ return '<div class="split">'+select('split','Routine split',Object.entries(splits),t.split)+sessionSelect(t)+'</div>'+rotationSelect(t)+'<p class="fine">'+(t.split==='full'?'FBEOD · Leave a rest day between full-body sessions. A rotation advances at each workout.':t.split==='upper'?'Alternate upper and lower days, with recovery days as needed.':'Push pairs with quads. Pull pairs with hamstrings. Allow time for recovery.')+'</p>'
 }
 function trainingFields(t,brief=false){
  const selectOne=(key,title,list)=>select(key,title,list.map(v=>[v,v]),t[key])
@@ -312,8 +528,10 @@ function readRoutine(d){
 function applyRoutine(d){
  const next=readRoutine(d)
  const changed=['place','kind','split','phase','level','mins','homeGear','variation','offset'].some(k=>String(training[k])!==String(next[k]))
- if(changed){PaceWeek.clearChecks();training.done=[];training.swaps={};training.sets={}}
+ if(next.split!==training.split)training.visit=0
+  if(changed){PaceWeek.clearChecks();training.done=[];training.swaps={};training.sets={}}
  Object.assign(training,next)
+ if(changed&&PaceWeek.active())training.visit=PaceWeek.sessionVisit(training)
  Journal.persist()
 }
 function setupRoutine(t=training){
@@ -439,9 +657,9 @@ function workouts(){
  (lifts.length?'<div class="lifting"><div class="between"><h3>Working sets</h3>'+btn('phase','Next session '+ic('next',15),'textbtn')+'</div><div class="chips">'+Object.entries(tot).map(([k,n])=>'<span>'+k+' · '+n+'</span>').join('')+'</div><p class="fine">Direct sets by primary muscle. Compound lifts also work other muscles. '+summaryText+' Rest long enough to repeat with good form. Reps are per side when applicable.</p></div>':gymStrength(t)?'<div class="pp-verify">Choose strength equipment to see your working sets. '+btn('gear:'+t.gym,'Select equipment','btn dark wide')+'</div>':'')+
  items.map((m,i)=>'<article class="exercise liftrow">'+(m.k?'<button type="button" data-do="lift:'+m.k+'" aria-label="See '+m.name+' diagram">'+exerciseArt(m.pose,m.name)+'</button>':exerciseArt(m.pose,m.name))+'<div><label><input type="checkbox" data-exercise="'+i+'" '+(t.done.includes(i)?'checked':'')+'>'+(m.k?'<span class="sr">Mark '+m.name+' done</span>':'<b>'+m.name+'</b>')+'</label>'+(m.k?'<button class="name-lift" type="button" data-do="lift:'+m.k+'">'+m.name+' '+ic('next',14)+'</button>':'')+'<span class="dose">'+(m.k?dose(m)+' · '+m.group:m.time+' minutes')+'</span><small>'+(m.k?m.pattern+' · ':'')+m.note+(m.isolated&&t.effort==='limit'?' Last set only · stop when form would break.':'')+'</small>'+(m.k?Journal.row(m):'')+'</div></article>').join('')+
  btn('again',ic('refresh',16)+'Reset progress','textbtn')+'</section><aside><section class="panel"><div class="between"><h2>Routine settings</h2>'+btn('gyms','Find a gym','textbtn')+'</div><div id="train">'+
- select('split','Split',Object.entries(splits),t.split)+select('phase','Session',phases[t.split].map((x,i)=>[i,x]),t.phase)+
+ select('split','Split',Object.entries(splits),t.split)+sessionSelect(t)+
  rotationSelect(t)+selects('level','Experience',levels)+selects('figure','Guide figure',guides)+selects('place','Where',['Home','Gym'])+selects('kind','Workout style',['Strength','Calisthenics','Aerobic','Mixed'])+select('mins','Time available',durationChoices(t),t.mins)+
- (t.place==='Gym'?select('gym','Gym',gyms.map((r,i)=>[i,r[0]+' · '+r[2]]).slice(0,Math.max(25,t.gym+1)),t.gym)+'<p class="fine">'+gearSummary(t.gym)+'</p>'+btn('gear:'+t.gym,ic('tune')+'Check equipment','btn subtle wide'):btn('routinePrefs','Equipment & effort','btn subtle wide'))+
+ (t.place==='Gym'?select('gym','Gym',gyms.map((r,i)=>[i,r[0]+' · '+r[2]]).slice(0,Math.max(25,t.gym+1)),t.gym)+'<p class="fine">'+gearSummary(t.gym)+'</p>'+btn('gear:'+t.gym,ic('tune')+(gyms[t.gym]?.[8]?'View club list & edit':'Check equipment'),'btn subtle wide'):btn('routinePrefs','Equipment & effort','btn subtle wide'))+
  '</div></section><section class="panel"><h3>Training notes</h3><p class="fine">FBEOD means full body every other day. Alternate A and B. Shorter sessions prioritize the first patterns. Exercises without suitable equipment are skipped. Choose a load you control. Technical failure means another clean rep is no longer possible. It is optional. Stop for pain or dizziness. Ask a trainer for setup help.</p><div class="links">'+ext('https://acsm.org/resistance-training-guidelines-update-2026/','ACSM guidance')+ext(refs.nhs,'Exercise guide')+'</div></section></aside></div>')
 }
 
