@@ -52,6 +52,12 @@ Try asking Pace to “Plan my week with $100 for groceries, home meals and three
 - **Grocery list** shows the packages needed after pantry items, plus orders and extra costs. **Shop with a checklist** tracks items picked up while keeping their cost in the total.
 - Pace favors nearby stores with more ingredient prices and compares costs for similar coverage. Partial coverage can include labeled estimates. Open **Compare stores** for branch quotes and price dates. Enter a shelf price where needed. Taxes, tips and fees are included only if you add them.
 
+### Review the basket before checkout
+
+Open **Cost by store** on a single-store or split shopping checklist. Each store shows the estimated cost in your cart, what remains, and a count of unpriced lines. **Hide picked** narrows both this breakdown and **Save CSV** to items still needed. The file includes the store, product, pack, quantity, estimated line total, price status and pickup status. A missing price stays blank. The CSV is generated on your device.
+
+Run `node --test basket-export.test.cjs` to check totals, filtering and spreadsheet escaping. Run `node integrity.mjs` to verify the asset references.
+
 ## Shop by store
 
 Choose **See store plan** on a weekly plan, or ask Pace “How much could I save by splitting my groceries across stores?” The calculation uses the weekly list and nearby price data on your device. The store breakdown stays on the device.

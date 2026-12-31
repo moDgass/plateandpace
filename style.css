@@ -1537,7 +1537,10 @@ nav button[aria-current]{color:#103f33;background:#e6f2de}
 .basket-tools .track{background:#d4e4cb;margin:0}
 .basket-tools .track i{background:#297653}
 .basket-totals,.basket-tools .basket-result{font-size:.86rem;line-height:1.4;font-weight:560;color:#244f39}
-.basket-actions{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.basket-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:9px}
+.basket-stores{font-size:.87rem;line-height:1.45;overflow-wrap:anywhere}
+.basket-stores summary{cursor:pointer;font-weight:650}
+.basket-stores p{margin:7px 0 0;padding-top:7px;border-top:1px solid #ccddc6}
 .basket-actions .btn{padding:9px;font-size:.86rem;min-height:41px;background:white;border:1px solid #cddfcb}
 .basket-actions [aria-pressed=true],.basket-actions .btn:hover{background:#dcf7bf}
 .basket-result:empty,.sp-stop[hidden],.sp-item[hidden],.wk-shopping [hidden]{display:none!important}

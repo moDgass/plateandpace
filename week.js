@@ -11,11 +11,24 @@ function checklistTools(box,rows){
   <div class="track"><i></i></div>
   <div class="basket-totals" role="status"></div>
   <div class="basket-actions"><button class="btn" type="button" aria-pressed="false" data-remaining>Hide picked</button>
-   <button class="btn" type="button" data-copy>Copy list</button></div>
+   <button class="btn" type="button" data-copy>Copy list</button>
+   <button class="btn" type="button" data-basket-csv>Save CSV</button></div>
+  <details class="basket-stores"><summary>Cost by store</summary><div></div></details>
   <p class="basket-result" role="status"></p>
  </section>`)
  const tools=anchor.nextElementSibling,filter=tools.querySelector('[data-remaining]'),copy=tools.querySelector('[data-copy]')
  const message=tools.querySelector('.basket-result')
+ const download=tools.querySelector('[data-basket-csv]')
+ const storeTotals=tools.querySelector('.basket-stores div')
+ const selection=()=>BasketExport.lines(rows,inputs.map(i=>i.checked),remaining)
+ download.addEventListener('click',()=>{
+  const file=new Blob([BasketExport.csv(selection())],{type:'text/csv;charset=utf-8'})
+  const a=document.createElement('a')
+  a.href=URL.createObjectURL(file)
+  a.download=remaining?'groceries-remaining.csv':'groceries.csv'
+  a.click()
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+ })
  let remaining=false
  const label=list=>money(list.reduce((sum,row)=>sum+(row.cost??0),0))+(list.some(row=>row.cost==null)?' + unpriced':'')
  const keep=()=>rows.filter((_,i)=>!inputs[i].checked)
@@ -31,7 +44,19 @@ function checklistTools(box,rows){
   filter.setAttribute('aria-pressed',String(remaining))
   filter.textContent=remaining?'Show all':'Hide picked'
   copy.textContent=remaining?'Copy remaining':'Copy list'
-  copy.disabled=remaining&&!left.length
+  copy.disabled=download.disabled=remaining&&!left.length
+  download.textContent=remaining?'Save remaining CSV':'Save CSV'
+  storeTotals.replaceChildren()
+  const groups=BasketExport.stores(selection())
+  for(const group of groups){
+   const p=document.createElement('p'),heading=document.createElement('b')
+   heading.textContent=group.store+' · '+group.rows+(group.rows===1?' item':' items')
+   p.append(heading,document.createElement('br'),
+    (remaining?'':money(group.picked)+' in cart · ')+money(group.left)+' left'+
+    (group.missing?' · plus '+group.missing+' unpriced':''))
+   storeTotals.append(p)
+  }
+  if(!groups.length)storeTotals.textContent='All items picked up.'
   message.replaceChildren()
  }
  filter.addEventListener('click',()=>{remaining=!remaining;refresh()})
