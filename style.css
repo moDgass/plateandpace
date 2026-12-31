@@ -1607,4 +1607,10 @@ nav button[aria-current]{color:#103f33;background:#e6f2de}
 #cook-step small{color:#e4f5eb;display:block;margin-top:9px}
 .cook-controls button{flex:1;min-height:46px}
 .cook-controls button+button{flex:1.5}
+
+.chat-mode{display:flex;align-items:center;gap:10px;justify-content:space-between}
+.chat-mode .check{flex:none;font-size:.8rem;gap:5px;min-height:36px;color:#413279}
+#pace-sharing[hidden]{display:none}
+#pace-result .repeat-fast{margin-top:10px}
+@media(max-width:440px){.chat-mode .check{max-width:80px;line-height:1.4}}
 .snapshot-note{padding:7px 12px;text-align:center;background:#e6f2e8;color:#244535;font-size:.84rem;line-height:1.5}.snapshot-note a{text-decoration:underline;text-underline-offset:2px}

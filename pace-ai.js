@@ -17,7 +17,7 @@ const PaceAI=(()=>{
  const equipment=t=>t.kind==='Calisthenics'?'Bodyweight':t.place==='Gym'?'Gym equipment':t.homeGear.map(n=>machines[n]).join(', ')||'Bodyweight'
  const setName=(m,t)=>m.k?m.sets+' × '+repRange(m,t).join('–'):m.time+' min'
  const fail=reason=>{throw new Error(reason)}
- let chat
+ let chat,deviceOnly=false
  function context(s){
   const {food:x,rows,train:t}=s,day=totals(rows,x,PaceWeek.extras(s.week?.index??0))
   const item=(r,i)=>slots(x)[i]+' '+(r.m.custom?'custom meal':r.m.n.slice(0,55))+' ('+Math.round(r.facts[0])+' kcal, '+Math.round(r.facts[1])+'g protein)'
@@ -348,8 +348,51 @@ const PaceAI=(()=>{
   })
  }
  const targetDiff=(n,goal,unit)=>n===goal?'at target':Math.abs(goal-n)+unit+(n>goal?' above target':' to target')
+ // Only route explicit, fully understood requests locally. Leave the
+ // entire message for the language model if even one clause is unclear.
+ function directChanges(text){
+  const parts=text.replace(/(\d),(?=\d{3}\b)/g,'$1').replace(/[.!]+$/,'').split(/(?:,\s*(?:and\s+)?|\s+and\s+)/)
+  const edits={}
+  for(let part of parts){
+   part=part.trim().replace(/^please\s+/,'').replace(/^(?:set|change|update|make|switch|limit|shorten|give me|schedule)\s+/,'').replace(/^(?:my|the)\s+/,'')
+   let m,key,value
+   if((m=part.match(/^(weekly|daily) (?:food |grocery )?budget (?:to |of |is |at )?\$?(\d+(?:\.\d{1,2})?)(?: dollars)?$/))){
+    key=m[1];value=Number(m[2])
+   }else if((m=part.match(/^(?:(?:food |grocery )?budget (?:to |of |is |at )?|i can spend |i have |plan my week (?:for |with )?)?\$(\d+(?:\.\d{1,2})?)\s*(?:(?:a |per |each |\/\s*)?(day|week)|for (?:my |the )?week)$/))){
+    key=m[2]==='day'?'daily':'weekly';value=Number(m[1])
+   }else if((m=part.match(/^(?:daily )?(protein|calorie|calories) (?:goal |target )?(?:to |of |is |at )?(\d{1,5})(?:\s*(g|grams?|kcal|calories?))?$/))){
+    key=m[1]==='protein'?'protein':'calories';value=Number(m[2])
+    if(m[3]&&m[3].startsWith('g')!==(key==='protein'))return null
+   }else if((m=part.match(/^(?:workouts?|sessions?|training)(?: time| length)? (?:to |of |for )?(\d{1,3})\s*(?:min|mins|minutes?)$/))||
+           (m=part.match(/^(\d{1,3})[ -]?(?:min|mins|minutes?) (?:workouts?|sessions?)$/))){
+    key='minutes';value=Number(m[1])
+   }else if(/^(?:no (?:workout )?time limit|unlimited workout time)$/.test(part)){
+    key='minutes';value=0
+   }else if((m=part.match(/^(\d+) (?:workouts?|sessions?|training days?)(?: (?:per |a |each )?week)?$/))){
+    key='sessions';value=Number(m[1])
+   }else if((m=part.match(/^(\d+) meals? (?:per |a |each )?day$/))){
+    key='count';value=Number(m[1])
+   }else if((m=part.match(/^(beginner|intermediate|advanced) (?:workouts?|training)$/))){
+    key='level';value=m[1][0].toUpperCase()+m[1].slice(1)
+   }else if(['home meals','cook at home','meals at home','home meals only'].includes(part)){
+    key='style';value='home'
+   }else if(['meals only','no workouts'].includes(part)){
+    key='sessions';value=0
+   }else return null
+   if(Object.hasOwn(edits,key)||key==='daily'&&edits.weekly!=null||key==='weekly'&&edits.daily!=null)
+    fail('Give me just one value for each setting so I can preview the right change.')
+   edits[key]=value
+  }
+  return edits
+ }
  function localAnswer(message,s){
   const q=message.trim().toLowerCase().replaceAll('’',"'")
+  const edits=directChanges(q)
+  if(edits){
+   const next=propose(s,edits,message)
+   if(!next)return 'I couldn’t verify that change. Check the values and try again.'
+   return {next,reply:describe(s,next)}
+  }
   const {food:x,week:w,train:t}=s,days=dateRefs(q,w),index=days[0]??w?.index??0
   const title=i=>w?PaceWeek.date(w,i):'Today'
   const session=i=>w?PaceWeek.session(w,t,i):t
@@ -370,6 +413,14 @@ const PaceAI=(()=>{
    return {next:{...s,week,train},reply:'Move '+routineName(session(a))+' from '+title(a)+' to '+title(b)+'? Your meals and the rest of the schedule stay in place.'}
   }
   if(days.length>1)return 'Please ask about one day at a time. I can also move a workout from one day to another.'
+  if(/\b(?:explain|compare|difference|versus|instead of|what if|why|advice|recommend|healthy|safe|allergic|medical)\b/.test(q))return
+  if(slot&&/\b(?:recipe|ingredients|how (?:can|do) i (?:make|cook|prepare)|cooking instructions)\b/.test(q)&&!/\b(?:swap|change|instead|replace|without|substitute|switch)\b/.test(q)){
+   const j=slots(x).findIndex(n=>n.toLowerCase()===slot),row=at(index).rows[j]
+   if(!row)return 'There’s no '+slot+' slot on '+title(index)+'.'
+   if(!row.m.items||row.m.brand)return 'That’s a restaurant order. Open the meal for the available restaurant details and confirm ingredients with the restaurant.'
+   const parts=Object.entries(row.items).map(([k,n])=>goods[k][0]+' · '+amount(k,n))
+   return label+title(index)+' · '+row.m.n+' · about '+row.m.mins+' min\nFor '+x.people+' at home · '+portion(row.q)+' per person\n'+parts.join('\n')+'\n\n'+recipeDirections(row)+'\nOpen the dish for substitutions and the step-by-step cooking view.'
+  }
   if(slot&&change){
    // Unknown ingredients, restrictions and compound requests go through
    // the regular validator. Never apply just part of a multi-part request.
@@ -388,7 +439,7 @@ const PaceAI=(()=>{
    const before=at(index),after=totals(next.rows,next.food,PaceWeek.extras(index))
    return {next,reply:title(index)+' · '+slot+'\n'+before.rows[j].m.n+' → '+after.rows[j].m.n+'\nDay total · '+before.facts[0]+' → '+after.facts[0]+' kcal, '+before.facts[1]+' → '+after.facts[1]+' g protein. Review the costs below.'}
   }
-  if(/\b(?:add|edit|make|move|shift|lower|raise|skip|increase|reduce|change|set|create|build|start|cancel|delete|remove|instead|replace|switch|swap|want|need a|only|should|could|would|without|avoid|recommend|new|better|why|best|different)\b|[$]|\b\d+\s*(?:cal|kcal|g|grams?|minutes?|mins?|workouts?)/.test(q)){
+  if(/\b(?:add|edit|make|move|shift|lower|raise|skip|increase|reduce|change|set|create|build|start|cancel|delete|remove|instead|replace|switch|swap|want|need a|only|should|could|would|without|avoid|recommend|new|better|why|best|different|how to|how do|how can)\b|[$]|\b\d+\s*(?:cal|kcal|g|grams?|minutes?|mins?|workouts?)/.test(q)){
    if(days.length&&index!==w?.index)return 'For that change, open '+title(index)+' in your plan and ask again. No changes were made.'
    return
   }
@@ -416,7 +467,7 @@ const PaceAI=(()=>{
    const low=facts.flatMap((f,i)=>f[1]<x.protein?[title(i)]:[])
    return label+'Planned daily average · '+avg(0)+' kcal, '+avg(1)+' g protein, '+avg(2)+' g carbs and '+avg(3)+' g fat.\n'+(7-low.length)+' of 7 days meet your '+x.protein+' g protein target.'+(low.length?' Below target on '+low.join(', ')+'.':'')
   }
-  if(/\b(?:ate|eaten|logged|left|remain\w*|so far|progress|still need)\b/.test(q)){
+  if(/\b(?:ate|eaten|logged|left|remain\w*|so far|progress|still need|how much more)\b/.test(q)){
    if(chat.draft)return 'Apply or discard the preview first to check your logged meals against the current targets.'
    const {facts:[c,g],count,total}=MealProgress.stats(index)
    return title(index)+' · '+count+' of '+total+' logged\n'+g+' g protein · '+targetDiff(g,x.protein,' g')+'\n'+c+' kcal · '+targetDiff(c,x.cal,' kcal')+'\nOnly meals and snacks marked as eaten count here.'
@@ -445,6 +496,14 @@ const PaceAI=(()=>{
   bubble('mine',message);bubble(answer.next?'bot':'local',answer.reply||answer)
   status('Checked on this device.');refresh();scrollToTurn()
   return true
+ }
+ function chatPrivacy(){
+  const mode=$('[data-pace="mode"]')
+  mode.checked=deviceOnly
+  $('#pace-sharing').hidden=deviceOnly
+  $('#pace-disclose').textContent=deviceOnly?'This chat uses local rules. Your message stays on this device.':'AI requests share your message, recent chat and plan summary with Cloudflare. Free limits apply.'
+  $('#pace-send [type=submit]').innerHTML=(deviceOnly?'Ask locally':'Send to AI')+' '+ic('next',16)
+  $('#pace-input').placeholder=deviceOnly?'Try “Set my weekly budget to $120”':'Ask Pace about your plan…'
  }
  function open(only=false){
   if(!available()){PaceCoach.open(only);return}
@@ -478,10 +537,10 @@ const PaceAI=(()=>{
      <p>Sending shares your message, up to two recent exchanges and the summary below. Leave out personal and medical details. Closing clears this chat. AI can make mistakes. Check any changes.</p>
      <pre></pre></details>
     <div class="compose"><textarea id="pace-input" maxlength="600" rows="2" autocomplete="off" aria-label="Message Pace AI" placeholder="Ask Pace about your plan…" required></textarea><button type="submit">Send to AI ${ic('next',16)}</button></div>
-    <small id="pace-disclose">Send shares your message, recent chat and plan summary with Cloudflare. Free daily limits apply.</small>
+    <div class="chat-mode"><small id="pace-disclose"></small><label class="check"><input type="checkbox" data-pace="mode">Device only</label></div>
    </form>
   </div>`)
-  refresh()
+  chatPrivacy();refresh()
  }
  function bubble(role,body){
   const log=$('#pace-messages'),el=document.createElement('div')
@@ -500,6 +559,9 @@ const PaceAI=(()=>{
   $('#pace-result').innerHTML=chat.draft?preview(s):u?'<div class="pace-buttons">'+
    (u.meals?button('meals','View meals','btn dark'):'')+(u.workout?button('workout','View workout','btn dark'):'')+
    button('undo','Undo last change','btn')+'</div>':''
+  if(!$('#pace-intro')&&!chat.draft){
+   $('#pace-result').insertAdjacentHTML('beforeend','<div class="pace-fast repeat-fast"><div>'+chat.quick.map(([title],i)=>button('instant:'+i,title,'fast-reply')).join('')+'</div></div>')
+  }
  }
  function scrollToTurn(){
   const box=$('#pace-thread')
@@ -528,7 +590,7 @@ const PaceAI=(()=>{
   }
   if(!PaceStores.asks(message)&&!PaceRules.costQuestion(message)&&quick(message,c)){input.value='';return}
   if(PaceStores.asks(message)){
-   if(PaceDrive.asks(message)&&!c.draft){
+   if(!deviceOnly&&PaceDrive.asks(message)&&!c.draft){
     status('Checking area fuel and route information…')
     input.disabled=true
     try{await PaceDrive.chatRoute()}finally{input.disabled=false}
@@ -556,8 +618,11 @@ const PaceAI=(()=>{
    $('#pace-intro')?.remove()
    bubble('mine',message);bubble('local',reply);input.value=''
    status('Answered on this device.')
-   c.recent=[...c.recent,[message.slice(0,300),reply.slice(0,300)]].slice(-2)
    scrollToTurn()
+   return
+  }
+  if(deviceOnly){
+   status('This stayed on your device. Try “Set my weekly budget to $120”, “30 minute workouts” or “Show my meals”.')
    return
   }
   const ctrl=c.controller=new AbortController(),submit=$('#pace-send [type=submit]')
@@ -630,7 +695,12 @@ const PaceAI=(()=>{
   if(action==='setup'){stop();PaceSetup.open();return}
   if(action==='guide'){const only=chat.only;stop();PaceCoach.open(only);return}
   if(action==='meals'||action==='workout'){go(action==='meals'?'Meals':'Workouts');return}
-  if(chat.controller)return
+  if(chat.controller){if(action==='mode')event.preventDefault();return}
+  if(action==='mode'){
+   deviceOnly=!deviceOnly;chat.recent=[];chatPrivacy()
+   status(deviceOnly?'Only local chat commands are enabled.':'Cloud AI is available when you send a message.')
+   return
+  }
   if(action==='instant'&&chat.quick[idx]&&checkState()){
    if(!quick(chat.quick[idx][1],chat))status('Try a different question about your current plan.')
    return
