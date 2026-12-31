@@ -62,7 +62,7 @@
         6,
         7
       ],
-      "status": "bundled"
+      "status": "checked"
     },
     "af5471": {
       "asOf": "2026-12-31",
@@ -86,7 +86,7 @@
         6,
         7
       ],
-      "status": "bundled"
+      "status": "checked"
     }
   }
 }
