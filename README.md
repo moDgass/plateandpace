@@ -108,3 +108,11 @@ Plans stay in your browser. Saving is optional. This site and the Cloudflare sit
 ## Local preview
 
 Run `python -m http.server 8000 --bind 127.0.0.1` from the repository and open [localhost](http://127.0.0.1:8000/). No API keys, dependency installation or build step are needed. After changing a script or stylesheet, run `node integrity.mjs --update` to refresh the asset references and `node integrity.mjs` to verify them. Include the updated HTML with those changes.
+
+## Checking a personalized week
+
+Pace AI lets people review a transcript or typed introduction before applying changes. Weekly budgets are stored in cents. The monthly conversion uses 12 months divided by 52 weeks. Estimated portion costs and the seven-day checkout are shown separately. Swap reprices the basket for each portion, ranks close substitutions and flags missing local quotes. It preserves the other meals.
+
+Select the calorie or protein target for a breakdown. The adult maintenance calculator uses the [2023 DRI energy equations](https://www.canada.ca/en/health-canada/services/food-nutrition/healthy-eating/dietary-reference-intakes/tables/equations-estimate-energy-requirement.html) and asks for overall activity. The optional lifting target uses 0.7 g per pound. [Resistance training research](https://pubmed.ncbi.nlm.nih.gov/28698222/) gives context for the population average. Neither number is a prescription. Recalculate to get a personalized breakdown after a reload.
+
+For a gym plan, select a nearby gym or choose a manual setup. Check the equipment at that specific branch. The presets are editable starting points. Upper/lower sessions can repeat or cycle through A/B or A/B/C. The searchable exercise library uses original SVG diagrams, with separate primary and assisting muscles and static start and finish views for reduced motion. Exercise diagrams are general cues. Check the setup instructions on the actual machine.

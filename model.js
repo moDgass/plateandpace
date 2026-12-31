@@ -85,8 +85,8 @@ meals[12].how='One breakfast sandwich, without a drink.'
 ;['oats','yogurt','eggs','bowls','bowls','bowls','chicken','bowls','pasta','sandwich','wraps','wraps','sandwich'].forEach((t,i)=>meals[i].tag=t)
 meals.push(
  {n:'Spinach & tomato scramble',tag:'eggs',am:true,mins:12,items:{eggs:3,spinach:.3,tomatoes:1,bread:2,oil:.3},avoid:['egg','wheat'],how:'Toast the bread. Heat oil in a pan and soften the sliced tomatoes and spinach. Add beaten eggs and stir until fully set at 160°F (71°C). Serve with toast.'},
- {n:'Banana blueberry oats',tag:'oats',am:true,mins:10,items:{oats:2,banana:1,berries:1},avoid:[],how:'Cook the oats in water following the packet. Prepare the blueberries as directed on the label. Slice the banana and fold both fruits into the oats.'},
- {n:'Peanut butter banana toast',tag:'sandwich',am:true,mins:5,items:{bread:2,pb:1,banana:1},avoid:['peanut','wheat'],how:'Toast the bread until golden. Spread the peanut butter over it and add thin slices of banana.'},
+ {n:'Banana blueberry oats',tag:'oats',am:true,mins:10,items:{oats:2,banana:1,berries:1},avoid:[],how:'Prepare the frozen berries as directed on the bag, keeping their juices. Bring the water specified on the oat package to a simmer. Stir in the oats and reduce the heat so they bubble gently. Mash half the banana into the oats toward the end of the packet cooking time. Remove from the heat when a spoon leaves a brief trail. Spoon the berries and their juices over the top and finish with slices of the remaining banana.'},
+ {n:'Peanut butter banana toast',tag:'sandwich',am:true,mins:5,items:{bread:2,pb:1,banana:1},avoid:['peanut','wheat'],how:'Slice the banana into thin coins while the bread toasts to a deep gold. Rest the toast upright for 30 seconds so trapped steam can escape. Divide the peanut butter between the warm slices and spread to the edges. Overlap the banana coins in rows so each bite has fruit.'},
  {n:'Chicken & tomato rotini',tag:'pasta',mins:28,meat:true,items:{pasta:1.5,sauce:1.5,chicken:1,spinach:.25,oil:.5},avoid:[],how:'Boil and drain the pasta. Use a separate board for raw chicken. Cook diced chicken in the oil to an internal temperature of 165°F (74°C). Stir in marinara, wilt the spinach and toss with pasta.'},
  {n:'Avocado chicken sandwich',tag:'sandwich',meat:true,mins:24,items:{chicken:1.25,avocado:1,bread:2,tomatoes:1,spinach:.15},avoid:['wheat'],how:'Cook the chicken to 165°F (74°C) in the center. Slice it on a clean board. Spread mashed avocado on toasted bread and layer with chicken, spinach and tomatoes.'},
  {n:'Black bean & egg rice skillet',tag:'bowls',mins:40,items:{eggs:2,rice:1,beans:1,corn:1,oil:.5},avoid:['egg'],how:'Prepare the rice according to the package. Sauté the beans and corn in oil until hot. Fold in the rice and beaten eggs. Stir until the eggs are fully set at 160°F (71°C).'},
@@ -118,7 +118,7 @@ recipe('Beef & cheddar rice burritos','wraps',32,{beef:1,whiteRice:1.5,cheddar:1
 recipe('Salmon & avocado rice bowl','fish',30,{salmon:1.5,whiteRice:2,vegMix:1,avocado:1},[riceStep,'Drain the vegetables and heat in a small pan with a splash of water. Stir them into the rice.',fishStep,'Wash the avocado, remove the pit and slice the flesh. Fan over the bowls just before serving.'])
 recipe('Salmon & broccoli rotini','fish',20,{salmon:1,pasta:2,broccoli:1,cheddar:1},['Cook the rotini according to the box. Reserve a little pasta water and drain.','Cook broccoli following the package directions. Chop and stir into the pasta with a spoonful of hot cooking water.',meltStep,fishStep])
 recipe('Black bean quesadillas with rice','wraps',30,{beans:1.5,cheddar:1.5,wraps:2,whiteRice:1.5},[riceStep,beanStep,'Cover one half of each tortilla with mashed beans and cheese, then fold. Cook in a dry nonstick pan over medium heat until crisp on both sides and melted in the middle.','Rest briefly before slicing into wedges. Serve with rice and any remaining beans.'])
-recipe('Peanut noodles & vegetables','pasta',20,{macaroni:2.25,pb:1.5,vegMix:1.5},[elbStep,peanutStep,'Warm drained vegetables in the pasta pot with a spoonful of pasta water. Return the macaroni to the pot.','Turn off the heat and fold in the sauce. Loosen with more pasta water if needed and serve immediately.'])
+recipe('Peanut noodles & vegetables','pasta',20,{macaroni:2.25,pb:1.5,vegMix:1.5},[elbStep,peanutStep,'Let the drained vegetables sit in a sieve so the sauce stays thick. Hold back a spoonful of sauce for serving.','Warm drained vegetables in the pasta pot with a spoonful of pasta water. Return the macaroni to the pot.','Turn off the heat and fold in most of the sauce.','Lift and turn the noodles off the heat until glossy. Loosen with the reserved water a spoonful at a time and finish with the remaining sauce.'])
 recipe('Black bean & rotini chili bowls','bowls',24,{pasta:2,beans:1.5,corn:1,sauce:1.5},['Boil rotini for the time on the box and drain.',beanStep,'Add the drained corn and marinara to the beans and bring to a gentle bubble. Simmer for 5 minutes, stirring regularly.','Fold in the noodles until coated and hot. Thin with warm water as needed.'])
 recipe('Cheddar egg breakfast wraps','eggs',15,{eggs:2,cheddar:1,wraps:2,beans:1},[beanStep,eggStep,'Warm each tortilla until soft. Lay the filling across the middle, add torn cheddar and roll tightly. Toast on both sides in a dry skillet.'],{am:true})
 recipe('Peanut & banana yogurt oats','oats',12,{oats:2,pb:1,banana:1,yogurt:1},['Bring water to a simmer using the oat package ratio. Cook the oats until tender, stirring near the end.','Mash half the banana and mix it through the hot oats with the peanut butter. Let cool for a few minutes.','Spoon the plain yogurt over the oats. Finish with the remaining banana, thinly sliced.'],{am:true})
@@ -131,7 +131,7 @@ recipe('Beef & rice with golden banana','beef',35,{beef:1,whiteRice:2.25,banana:
 recipe('Chicken & vegetable rice with warm banana','chicken',35,{chicken:1,whiteRice:2.5,vegMix:1.5,banana:1},[riceStep,henStep,'Drain the mixed vegetables. Warm through in the pan with the chicken, then spoon over the rice.','Halve a firm banana lengthwise and brown in a dry nonstick skillet over medium heat. Serve the warm fruit on the side.'])
 recipe('Beef & vegetable macaroni','beef',25,{beef:.75,macaroni:2.5,vegMix:1.5},[elbStep,beefStep,'Add drained vegetables to the pan. Stir until steaming, scraping up the browned bits with a small splash of pasta water.','Toss with the drained elbows and reduce until the liquid lightly coats the pasta.'])
 recipe('Chicken & bean rice plate','chicken',35,{chicken:1,whiteRice:2,beans:1,banana:1,corn:1},[riceStep,henStep,beanStep,'Combine the drained corn, beans and chicken over low heat until steaming. Spoon over the rice. Serve with sliced fresh banana for dessert.'])
-recipe('Salmon, corn & rice wraps','fish',30,{salmon:1,whiteRice:1.5,corn:1,wraps:2,cheddar:1},[riceStep,'Drain and heat the corn in a pan, stir in the rice and warm through.',fishStep,'Warm the tortillas briefly, then layer on the cheese and filling. Fold the ends in and roll tightly. Serve extra filling alongside.'])
+recipe('Salmon, corn & rice wraps','fish',30,{salmon:1,whiteRice:1.5,corn:1,wraps:2,cheddar:1},[riceStep,'Drain and heat the corn in a pan, stir in the rice and warm through.',fishStep,'Let excess moisture evaporate before filling the wraps. Warm each tortilla in a dry pan just until it bends without cracking. Place cheese and filling in a short strip below the center, leaving both sides clear. Tuck the sides inward and roll away from you. Set seam side down in the warm pan until it holds together. Serve extra filling alongside.'])
 recipe('Pan-crisped chicken & vegetable pilaf','chicken',35,{chicken:1,whiteRice:3,oil:1,vegMix:1},[riceStep,henStep,'Drain the vegetables well. Heat the olive oil in a wide skillet over medium heat and stir in the rice. Flatten it lightly and let the underside turn golden.','Break the rice into pieces. Add vegetables and chicken and stir until hot throughout.'])
 recipe('Golden chicken & black bean skillet','chicken',35,{chicken:1,whiteRice:2.5,beans:1,oil:1.5},[riceStep,henStep,'Remove the chicken and stir the drained beans into half the oil. Crush a few beans, add a splash of water and warm through.','Toss the rice and chicken in the remaining oil until lightly browned. Serve the beans over the rice.'])
 recipe('Sizzling beef & vegetable rice','beef',30,{beef:.75,whiteRice:3,oil:.5,vegMix:1.5},[riceStep,beefStep,'Push the beef to one side, then add the oil and well-drained vegetables. Cook until the edges begin to brown.','Fold in the rice. Spread out in a thin layer and cook for another minute, then toss and divide between bowls.'])
@@ -146,6 +146,33 @@ recipe('Ground turkey & black bean bowl','turkey',30,{turkey:1.5,beans:1,whiteRi
 recipe('Turkey & egg breakfast wrap','turkey',20,{turkey:1,eggs:2,wraps:1,spinach:.25},[turkeyStep,'Fold in washed spinach until wilted.',eggStep,'Warm the tortilla as directed, fill with turkey and egg, then roll.'],{am:true,preference:'turkey'})
 recipe('Tuna & avocado rice bowl','tuna',25,{tuna:1,whiteRice:1.5,avocado:1,corn:1,spinach:.4},[riceStep,'Rinse the spinach and slice the avocado. Drain and heat the corn. Layer over the rice and flake in the ready-to-eat tuna.'],{preference:'tuna'})
 recipe('Tuna & bean wraps','tuna',10,{tuna:1,wraps:2,beans:1,tomatoes:1,spinach:.25},[beanStep,'Wash and chop spinach and tomatoes. Flake the ready-to-eat tuna over the beans. Warm the tortillas, divide the filling and roll.'],{preference:'tuna'})
+// Append dishes to preserve the IDs of saved recipes. All macros come from the basket.
+recipe('Chicken & peanut rotini with broccoli','chicken',30,{chicken:1.5,pasta:1.5,broccoli:1,pb:1},[
+ 'Boil the rotini as directed. Reserve a mug of the starchy water before draining.',henStep,
+ 'Steam the broccoli according to the package. Cut larger florets to match the pasta.',peanutStep,
+ 'Take the pan off the heat. Toss the rotini and broccoli with the chicken, folding in the sauce a little at a time. If it clumps, loosen with the reserved water.'],{inspiration:sourcePath+'peanut-noodles-with-chicken/'})
+recipe('Crisp tofu & peanut noodle bowls','tofu',25,{tofu:2,pasta:1.5,pb:1,broccoli:1,oil:.5},[
+ 'Boil the rotini until tender, following the package time. Drain and set aside.',tofuStep,
+ 'Cook the broccoli as directed, then let the steam escape so the sauce will stick.',peanutStep,
+ 'Dress the pasta and broccoli in a wide bowl. Set the browned tofu on top to keep the edges crisp.'],{inspiration:sourcePath+'peanut-tofu-noodle-bowls/'})
+recipe('Roasted tomato chicken & yogurt rice','chicken',35,{chicken:1.5,whiteRice:1.75,tomatoes:2,yogurt:.5,spinach:.25,oil:.5},[
+ riceStep,'Heat the oven to 425°F. Halve the washed tomatoes and toss with the oil. Place cut side up on a rimmed pan and roast until wrinkled at the edges, about 15 minutes.',henStep,
+ 'Stir washed spinach through the rice until wilted. Spoon the warm tomatoes and chicken over it. Swirl a little of the tomato juice into the yogurt and spoon on top off the heat.'])
+recipe('Skillet turkey & chickpea pasta','turkey',25,{turkey:1.5,pasta:1.5,sauce:1.5,spinach:.5,cheddar:.5},[
+ 'Cook rotini according to its label. Save a little pasta water and drain the rest.',turkeyStep,
+ 'Add marinara and let it bubble gently. Fold in the spinach in handfuls until wilted. Toss in the pasta and a splash of pasta water. Scatter grated cheddar over the skillet and cover off heat until melted.'])
+recipe('Salmon & black bean tostadas','fish',18,{salmon:1.5,beans:1,wraps:2,tomatoes:1,avocado:1,yogurt:.25},[
+ beanStep,'Heat the tortillas in a dry pan over medium heat, turning until the edges curl and the centers crisp. Cool them on a rack.',
+ 'Dice washed tomatoes. Mash the avocado with the yogurt until streaky. Open the cooked salmon pouch and flake into a clean bowl. Spread the beans over each crisp tortilla. Top with salmon, tomatoes and avocado cream.'])
+recipe('Berry yogurt breakfast toast','yogurt',10,{bread:2,yogurt:1.5,berries:1,pb:.75},[
+ 'Prepare blueberries according to the package. Crush lightly with the back of a fork and set aside to cool.',
+ 'Toast bread until crisp. Spread peanut butter to the edges, then add a spoonful of thick yogurt. Swirl in the berries. Serve the rest as a yogurt bowl alongside.'],{am:true,base:1})
+recipe('Banana oat skillet cakes','oats',18,{banana:1,eggs:2,oats:1,yogurt:1,oil:.25},[
+ 'Mash the ripe banana smooth. Beat in eggs, stir in the oats and leave for 5 minutes to soften. Keep the raw batter away from the serving plate.',
+ 'Warm a nonstick skillet over medium low heat with the measured oil. Spoon in small rounds with space to turn them. Flip once the edges are set and the bases release. Cook the centers to 160°F (71°C). Top with cold Greek yogurt.'],{am:true,base:0})
+recipe('Black bean egg melts','eggs',18,{eggs:2,bread:2,beans:1,spinach:.25,cheddar:1},[
+ beanStep,'Toast the bread. Spread the beans on it. Wilt spinach in the warm nonstick pan with a splash of water.',eggStep,
+ 'Divide the eggs between the slices. Top with grated cheddar and cover loosely for a minute while the cheese softens.'],{am:true,base:13})
 const tips={
  0:'Use the liquid ratio on the oat label and stir often as the mixture thickens. Mash half the banana into the warm oats and slice the rest on top.',
  1:'Cool the prepared berries before assembly. Add the granola just before eating so it stays crisp.',
@@ -180,10 +207,14 @@ function branch(i,area){
 }
 function dist([lat,lng],[lat2,lng2]){return Math.hypot((lat-lat2)*69,(lng-lng2)*69*Math.cos(lat*Math.PI/180))}
 // Health Canada DRI adult maintenance equations. y, cm, kg.
-function energy(sex,activity,age,cm,kg){
+function energyFactors(sex,activity){
  const coeff=sex==='M'?[[753.07,10.83,6.5,14.10],[581.47,10.83,8.30,14.94],[1004.82,10.83,6.52,15.91],[-517.88,10.83,15.61,19.11]]:
  [[584.90,7.01,5.72,11.71],[575.77,7.01,6.60,12.14],[710.25,7.01,6.54,12.34],[511.83,7.01,9.07,12.56]]
- const [a,b,c,d]=coeff[activity];return Math.round((a-b*age+c*cm+d*kg)/10)*10
+ return coeff[activity]
+}
+function energy(sex,activity,age,cm,kg){
+ const [a,b,c,d]=energyFactors(sex,activity)
+ return Math.round((a-b*age+c*cm+d*kg)/10)*10
 }
 const defaults=()=>({area:-1,budget:2200,basis:'portion',people:1,skips:[],likes:[],goal:'maintain',cal:2000,protein:100,style:'mix',favorite:'Any',veg:false,avoid:[],count:3,prices:{},pantry:[],custom:false,fee:0})
 const diets={any:'No restriction',vegetarian:'Vegetarian',vegan:'Vegan',pescatarian:'Pescatarian',carnivore:'Carnivore'}
@@ -362,7 +393,7 @@ function swapOptions(plan,j,p){
  }).sort((a,b)=>a.score-b.score)
 }
 function priceKey(i,p){return (meals[i].code||i)+'@'+(branch(i,p.area)?.key??p.area)}
-return {previousMealCount,foods,foodNames,hasFood,packYield,noPrice,alternative,substitute,diets,dietOf,dietOK,sizes,swapOptions,extras,areas,locs,shops,gyms,machines,goods,meals,refs,maps,branch,dist,energy,defaults,valid,price,info,totals,slots,choices,plans,nearbyMenu,priceKey}
+return {energyFactors,previousMealCount,foods,foodNames,hasFood,packYield,noPrice,alternative,substitute,diets,dietOf,dietOK,sizes,swapOptions,extras,areas,locs,shops,gyms,machines,goods,meals,refs,maps,branch,dist,energy,defaults,valid,price,info,totals,slots,choices,plans,nearbyMenu,priceKey}
 })()
 // Drive Thru Index typical pickup prices in cents. See app.js for the source of each series.
 const pricesByState=[{"AL":655,"TX":659,"GA":659,"NC":659,"TN":659,"SC":659,"OK":659,"LA":659,"MS":659,"KY":665,"AR":665,"WV":665,"IN":675,"KS":675,"ID":675,"VA":679,"OH":679,"UT":679,"WI":679,"IA":679,"FL":685,"PA":685,"MO":685,"NM":685,"ND":685,"SD":685,"MI":689,"NV":689,"NE":689,"MD":699,"IL":699,"MN":699,"MT":699,"AZ":709,"DE":709,"WY":709,"NJ":725,"CO":725,"ME":725,"NH":735,"MA":739,"OR":739,"RI":739,"CT":745,"NY":749,"WA":749,"CA":799,"HI":825,"DC":759},{"ND":915,"WY":915,"MN":920,"KS":920,"MS":920,"MO":935,"WV":935,"OH":950,"NC":950,"MI":950,"AL":950,"OK":950,"TX":965,"FL":965,"IL":965,"GA":965,"CO":965,"IN":965,"SC":965,"NV":965,"KY":965,"UT":965,"TN":970,"NE":980,"AR":980,"LA":980,"MT":980,"VA":995,"WA":995,"OR":995,"IA":995,"ID":995,"NM":995,"SD":995,"AZ":1010,"WI":1010,"PA":1015,"MD":1015,"NH":1015,"DE":1015,"MA":1020,"RI":1020,"NJ":1035,"CT":1035,"ME":1035,"VT":1035,"CA":1070,"NY":1135,"DC":1035},{"LA":189,"KS":189,"TX":199,"TN":199,"AL":199,"WV":199,"NM":199,"HI":199,"SD":199,"ND":199,"WY":199,"VT":199,"NC":209,"IN":219,"GA":219,"KY":219,"MS":219,"ID":219,"CO":229,"MN":229,"MD":229,"IA":229,"NE":229,"DE":229,"FL":239,"MO":239,"VA":239,"OK":239,"SC":239,"OH":249,"MI":249,"WI":249,"WA":249,"AR":249,"NV":249,"PA":259,"UT":259,"CA":269,"NY":269,"NH":279,"ME":279,"MT":280,"OR":289,"MA":289,"CT":289,"AK":289,"IL":299,"AZ":299,"NJ":299,"RI":299,"DC":249}]

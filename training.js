@@ -89,11 +89,170 @@ for(const [key,...variation] of [
  ['core','Alternating heel tap','bug',[],'Keep knees bent and lower one heel toward the floor, then return. Keep breathing and alternate legs.'],
  ['core','Bird dog','bird',[],'On all fours, reach one arm and the opposite leg out. Keep hips level. Return and switch sides.']
 ])patterns[key][2].push(variation)
+// Append only. Gym inventories and saved sessions use these numeric IDs.
+PP.machines[13]='Seated leg curl'
+PP.machines.push('Barbell & plates','Hack squat','Pec deck / chest fly','Standing leg curl','Single-leg extension','Seated calf raise','Decline bench','Ab crunch machine','Rotary torso machine','Chest-supported row machine','Shoulder press machine','Preacher bench','Dip bars','Weight belt & plates','Close-grip handle','Lying leg curl','Incline chest press machine','Preacher curl machine','Lateral raise machine','Assisted pull-up / dip','Rope attachment','Plate-loaded high row','Cable crossover','Biceps curl machine','Triceps extension machine','Horizontal leg press','Standing calf raise','Dual pulley row','Belt squat','Pendulum squat')
+const kitSections=[
+ ['Free weights & supports',[4,21,5,10,11,27,32,19,33,34,40,20]],
+ ['Cables & attachments',[14,43,41,35,48]],
+ ['Chest & shoulders',[7,23,37,31,39]],
+ ['Back & arms',[15,30,8,42,9,38,44,45]],
+ ['Legs & calves',[6,46,22,49,50,12,25,13,24,36,16,17,18,26,47]],
+ ['Core',[28,29]],['Cardio',[0,1,2,3]]
+]
+function kitPicker(name,selected){
+ const preset=selected.length?selected:[]
+ return '<div class="pp-kit"><div class="between"><strong data-kit-count>'+preset.length+' selected</strong><div>'+['Essentials','All','Clear'].map(label=>'<button type="button" class="textbtn" data-kit="'+label+'">'+label+'</button>').join(' ')+'</div></div>'+
+ '<p class="fine">Presets are suggestions. Only leave equipment you can use checked. A cable station includes a standard handle.</p><input aria-label="Search equipment" type="search" placeholder="Find a machine or attachment" data-kit-search>'+
+ kitSections.map(([title,ids])=>'<fieldset><legend>'+title+'</legend><div class="checks">'+ids.map(i=>check(name,i,machines[i],preset.includes(i))).join('')+'</div></fieldset>').join('')+'</div>'
+}
+function onKit(e){
+ const box=e.target.closest('.pp-kit')
+ if(!box)return
+ const act=e.target.closest('[data-kit]')?.dataset.kit
+ if(e.type==='click'&&!act)return
+ const inputs=[...box.querySelectorAll('input[type=checkbox]')]
+ if(act){
+  for(const input of inputs)input.checked=act==='All'||act==='Essentials'&&[0,1,4,6,7,8,9,10,11,12,13,14,16,17,18,23,31,35,41].includes(+input.value)
+  box.querySelector('[data-kit-search]').value=''
+ }
+ const search=box.querySelector('[data-kit-search]').value.toLowerCase().trim()
+ for(const input of inputs)input.closest('label').hidden=!machines[input.value].toLowerCase().includes(search)
+ for(const section of box.querySelectorAll('fieldset'))section.hidden=!section.querySelector('label:not([hidden])')
+ box.querySelector('[data-kit-count]').textContent=inputs.filter(i=>i.checked).length+' selected'
+}
+document.addEventListener('click',onKit)
+document.addEventListener('input',onKit)
+for(const [key,name,pose,equipment,cue,isolation] of [
+ ['quad','Hack squat','hack',[22],'Set the stops first. Keep your back on the pad, feet flat and knees tracking over your toes.'],
+ ['quad','Horizontal leg press','horizontal',[46],'Keep your hips against the seat. Push evenly and leave the knees soft.'],
+ ['quad','Barbell back squat','squat',[5,21],'Set rack safeties with a coach. Brace and sit between your hips with your feet rooted.'],
+ ['quad','Smith machine squat','squat',[10],'Set catches first. Align your stance with the track before releasing the bar.'],
+ ['quad','Belt squat','squat',[49],'Attach the belt as instructed. Stand tall to release the catch and lower between your hips.'],
+ ['quad','Pendulum squat','hack',[50],'Adjust the stops. Keep your shoulders against the pads through the arc.'],
+ ['knee','Single-leg extension','extend',[25],'Align the working knee to the pivot. Straighten one leg smoothly, lower and switch sides.',true],
+ ['hinge','Barbell Romanian deadlift','hinge',[21],'Start standing with a double overhand grip. Keep the bar close and hinge until your hamstrings stretch. Stand without leaning back.'],
+ ['hinge','Smith machine Romanian deadlift','hinge',[10],'Set stops. Keep a soft knee, guide the bar close to your thighs and drive your hips through.'],
+ ['curlleg','Standing leg curl','standingcurl',[24],'Brace your upper body on the pad. Keep the knees level. Curl one heel back and lower slowly. Switch sides.',true],
+ ['curlleg','Lying leg curl','lyingcurl',[36],'Align the knees with the pivot and keep hips pressed down. Curl the pad toward the seat.',true],
+ ['calf','Seated calf raise','seatedcalf',[26],'Set the thigh pad above your knees. Raise both heels, pause and lower slowly.',true],
+ ['calf','Leg press calf raise','sledcalf',[6],'Use only a sled approved for calf work. Set stops, keep the forefeet secure and move at the ankles.',true],
+ ['calf','Standing machine calf raise','calf',[47],'Stand under the pads. Press through both forefeet, pause and lower without bouncing.',true],
+ ['chest','Machine chest fly','pec',[23],'Set the handles near chest height. Sweep the arms together without letting the upper arms travel behind you.',true],
+ ['chest','Barbell bench press','bench',[5,11,21],'Set safety pins and use a spotter. Plant your feet, lower to the mid chest and press back up.'],
+ ['chest','Smith machine bench press','bench',[10,11],'Set the stops and position the bench so the bar meets mid chest. Keep the shoulder blades stable.'],
+ ['chest','Dumbbell bench press','bench',[4,11],'Plant both feet and bring the weights above the chest. Keep forearms vertical.'],
+ ['chest','Cable chest fly','pec',[43],'Set the pulleys around chest height. Take a split stance, soften elbows and sweep hands together.'],
+ ['incline','Smith machine incline press','incline',[10,11],'Set a low bench incline under the track. Set stops and lower toward the upper chest with straight wrists.'],
+ ['incline','Incline barbell press','incline',[5,21,11],'Use rack safeties and a spotter. Lower toward the upper chest and press with wrists over elbows.'],
+ ['incline','Incline machine press','incline',[37],'Set the seat so the handles start at the upper chest. Press up and forward.'],
+ ['row','Chest-supported machine row','machineRow',[30],'Keep the chest on the pad and neck neutral. Draw elbows out and back, then reach forward slowly.'],
+ ['row','Plate-loaded high row','highRow',[42],'Set the thigh pad. Pull the handles down and back as the chest stays on the pad.'],
+ ['row','Dual pulley row','seatedrow',[48],'Sit tall with one handle in each hand. Pull toward the lower ribs and return slowly.'],
+ ['vertical','Close-grip lat pulldown','lat',[9,35],'Use the narrow handle. Lead with your elbows toward your sides, keeping the chest tall.'],
+ ['vertical','Wide-grip pull-up','pullup',[19],'Choose a comfortable grip just outside shoulder width. Pull elbows down without swinging. Lower slowly.'],
+ ['vertical','Weighted wide-grip pull-up','pullup',[19,34],'First master controlled pull-ups. Secure a small load to a rated belt. Pull elbows down and avoid swinging.'],
+ ['vertical','Assisted pull-up','pullup',[40],'Select support before stepping on. Keep the knee pad controlled and pull elbows down.'],
+ ['biceps','Dumbbell preacher curl','preacher',[4,32],'Rest the upper arm on the pad. Curl one weight without lifting your shoulder. Switch sides.'],
+ ['biceps','Machine preacher curl','preacher',[38],'Align elbows with the pivot and curl without bouncing at the bottom.',true],
+ ['biceps','Biceps curl machine','preacher',[44],'Set the arm pad under the elbows and keep the upper arms still as you curl.',true],
+ ['triceps','Single-arm cable pressdown','down',[14],'Set one handle high. Keep the working elbow by your ribs and extend straight down. Switch sides.'],
+ ['triceps','Rope pressdown','down',[14,41],'Clip the rope high. Keep shoulders still and separate the ends at the bottom.'],
+ ['triceps','Triceps extension machine','tricepsMachine',[45],'Match elbow and pivot. Straighten your arms while the upper arms stay on the pad.',true],
+ ['overhead','Parallel-bar dip','dip',[33],'Use stable bars. Lower only as far as comfortable, keeping shoulders controlled. Press back up without swinging.'],
+ ['overhead','Weighted dip','dip',[33,34],'Master the unweighted dip first. Secure a light load on a rated belt. Lower within comfortable shoulder range and press up.'],
+ ['overhead','Assisted dip','dip',[40],'Set assistance before mounting. Control the support pad and avoid a deep shoulder stretch.'],
+ ['shoulder','Machine shoulder press','pressUp',[31],'Set handles near shoulder height. Keep your ribs down while pressing overhead.'],
+ ['shoulder','Smith machine shoulder press','pressUp',[10,11],'Use an upright bench and stops. Set up so the bar clears your face. Press in front of your head.'],
+ ['shoulder','Lateral raise machine','raise',[39],'Center elbows on the pads and raise them out to the sides, keeping the shoulders down.',true],
+ ['core','Kneeling cable crunch','crunch',[14],'Use a high pulley. Kneel facing the stack and hold the handle near your head. Curl ribs toward pelvis, keeping hips quiet.'],
+ ['core','Standing cable crunch','standingAbs',[14],'Brace with knees slightly bent. Hold the high cable by your shoulders. Curl the ribs down without pulling on the neck.'],
+ ['core','Machine crunch','machineAbs',[28],'Adjust the chest pad and brace feet. Exhale as you bring the ribs toward the pelvis. Return slowly.',true],
+ ['core','Weighted decline sit-up','decline',[27,4],'Secure the feet. Start unloaded, then hold a light dumbbell at the chest. Curl up without pulling on the neck.'],
+ ['core','Machine oblique rotation','twist',[29],'Secure the pelvis and choose a light resistance. Rotate smoothly in a short pain-free arc. Repeat on both sides.',true],
+ ['core','Dumbbell side bend','bend',[4],'Stand tall with one dumbbell. Lower a short distance to the side without twisting, then return upright. Switch sides.']
+])patterns[key][2].push([name,pose,equipment,cue,isolation])
+const rotations=[['same','Repeat the same lifts'],['ab','Alternate A / B'],['abc','Rotate A / B / C']]
+const rotationSelect=t=>'<div class="pp-cycle" '+(t.split==='upper'?'':'hidden')+'>'+select('variation','Exercise rotation',rotations,t.variation||'same')+select('offset','First pair this week',Array.from('ABC').slice(0,cycleSize(t)).map((v,i)=>[i,'Upper / lower '+v]),t.offset||0)+'</div>'
+document.addEventListener('change',e=>{
+ const f=e.target.closest('form,#train'),box=f?.querySelector('.pp-cycle')
+ if(!box)return
+ if(e.target.name==='split')box.hidden=e.target.value!=='upper'
+ if(e.target.name==='variation'){
+  const n=cycleSize({split:'upper',variation:e.target.value})
+  box.querySelector('[name=offset]').innerHTML=options(Array.from('ABC').slice(0,n).map((v,i)=>[i,'Upper / lower '+v]),0)
+ }
+})
+const gymStrength=t=>t.place==='Gym'&&t.kind!=='Calisthenics'&&t.kind!=='Aerobic'
+const cycleSize=t=>t.split!=='upper'?1:t.variation==='abc'?3:t.variation==='ab'?2:1
+const visit=t=>((t.visit||0)+(t.offset||0))%cycleSize(t)
+const swapKey=(k,t)=>cycleSize(t)>1?k+'_'+visit(t):k
+const muscleGroup=(k,name)=>k==='hips'?(/adduction/i.test(name)?'Adductors':'Abductors'):patterns[k][0]
+function slotLabel(k,name){
+ if(k==='hips')return /adduction/i.test(name)?'Inner thigh · hip adduction':'Outer hip · hip abduction'
+ if(k==='core')return /rotation/i.test(name)?'Trunk rotation':/crunch|sit-up/i.test(name)?'Trunk flexion':/bend/i.test(name)?'Lateral flexion':'Trunk stability'
+ if(k==='overhead'&&/dip/i.test(name))return 'Parallel-bar press · triceps & chest'
+ if(k==='chest'&&/fly/i.test(name))return 'Horizontal adduction'
+ if(k==='shoulder'&&/press/i.test(name))return 'Vertical press'
+ return patterns[k][1]
+}
 function eligible(k,t=training){
- const gear=t.kind==='Calisthenics'?[]:t.place==='Gym'?(t.gear[t.gym]??gyms[t.gym]?.[6]??[]):t.homeGear
- const options=patterns[k][2].filter(x=>x[2].every(n=>gear.includes(n)))
- const preferred=t.level==='Beginner'?['Wall push-up','Chair squat','Heel slide','Alternating heel tap','Supported split squat']:t.level==='Advanced'?['Reverse lunge','Staggered dumbbell hinge','Push-up','Bird dog']:[]
+ const gym=gymStrength(t),gear=t.kind==='Calisthenics'?[]:t.place==='Gym'?(t.gear[t.gym]??gyms[t.gym]?.[6]??[]):t.homeGear
+ const options=patterns[k][2].filter(x=>x[2].every(n=>gear.includes(n))&&(!gym||x[2].length&&x[0]!=='Staggered dumbbell hinge'&&!x[2].includes(20)))
+ if(gym)return options
+ const preferred=t.level==='Beginner'?['Wall push-up','Chair squat','Heel slide','Alternating heel tap','Supported split squat']:t.level==='Advanced'?['Reverse lunge','Push-up','Bird dog']:[]
  return options.sort((a,b)=>Number(preferred.includes(b[0])&&(b[2].length||!options.some(o=>o[2].length)))-Number(preferred.includes(a[0])&&(a[2].length||!options.some(o=>o[2].length))))
+}
+// Movement order stays stable for saved swaps. Rotation chooses a default for each visit.
+const dayPicks={
+ chest:[/machine chest press|dumbbell bench/i,/chest fly/i,/^barbell bench|smith machine bench/i],
+ incline:[/incline dumbbell/i,/smith machine incline/i,/smith machine incline|incline barbell/i],
+ row:[/t-bar/i,/chest-supported machine/i,/high row|seated row/i],
+ vertical:[/^lat pulldown/i,/close-grip/i,/wide-grip pull-up/i],
+ biceps:[/^dumbbell curl/i,/^cable curl/i,/preacher/i],
+ triceps:[/^cable pressdown/i,/single-arm/i,/rope/i],
+ overhead:[/overhead cable/i,/dip/i,/overhead dumbbell/i],
+ shoulder:[/^dumbbell lateral/i,/machine shoulder press/i,/cable lateral/i],
+ quad:[/^leg press/i,/hack squat/i,/horizontal leg|pendulum|leg press/i],
+ hinge:[/^barbell/i,/^dumbbell romanian/i,/smith machine/i],
+ knee:[/^leg extension/i,/single-leg/i,/^leg extension/i],
+ curlleg:[/seated/i,/standing/i,/lying/i],
+ calf:[/^machine calf/i,/seated/i,/leg press calf/i],
+ hips:[/abduction/i,/adduction/i,/abduction/i],
+ core:[/kneeling cable/i,/machine crunch|decline/i,/standing cable|oblique/i]
+}
+function pickLift(k,t,choices,selected){
+ const manual=t.swaps[swapKey(k,t)]
+ if(choices[manual])return choices[manual]
+ const v=visit(t)
+ if(!gymStrength(t))return choices[v%choices.length]
+ const i=k==='core'&&t.split==='upper'?(v*2+t.phase)%4:v
+ const fly=selected.some(m=>m.k==='chest'&&/fly/i.test(m.name))
+ const canDip=fly&&t.level!=='Beginner'
+ let pool=choices
+ if(k==='overhead')pool=choices.filter(o=>o[1]!=='dip'||canDip||fly&&o[0]==='Assisted dip')
+ if(k==='shoulder'&&!fly&&selected.some(m=>m.k==='chest'||m.k==='incline'))pool=choices.filter(o=>o[1]!=='pressUp')
+ if(k==='core'){
+  const order=[/Kneeling/,/Machine crunch/,/Standing cable/,/decline|oblique/]
+  const found=pool.find(o=>order[i].test(o[0]))
+  if(found)return found
+ }
+ if(k==='vertical'&&v===2&&t.level==='Advanced'||k==='overhead'&&canDip&&v===1&&t.level==='Advanced'){
+  const weighted=pool.find(o=>o[0].startsWith('Weighted'))
+  if(weighted)return weighted
+ }
+ if(t.level==='Beginner'){
+  const light=pool.filter(o=>!/^Weighted |^Barbell |^Wide-grip |^Pull-up$|^Parallel-bar/.test(o[0]))
+  if(light.length)pool=light
+ }
+ return pool.find(o=>dayPicks[k][i]?.test(o[0]))||pool[i%pool.length]
+}
+function warmup(t){
+ const upper=t.split==='upper'&&!t.phase,lower=t.split==='upper'&&t.phase
+ const drills=upper?['8 small-to-large arm circles each way','8 wall slides with relaxed shoulders','6 gentle upper-back rotations per side']:
+ lower?['8 ankle rocks per side with heels down','8 slow hip hinges','8 comfortable squats and 5 reverse steps per side']:
+ ['8 shoulder circles each way','8 ankle rocks per side','8 hip hinges and 6 easy squats']
+ return {name:'Warm up',pose:'walk',time:5,note:'Walk or cycle easily for 2 minutes. '+(t.kind==='Aerobic'?'Gradually increase the pace for another 3 minutes.':drills.join(' · ')+'. Add light practice sets before your first big lift. Allow extra time as needed.')}
 }
 const durationChoices=t=>[...new Set([20,30,40,50,60,75,90,t.mins,0])].sort((a,b)=>(a||999)-(b||999)).map(m=>[m,m?m+' minutes':'No time limit'])
 const trainingTime=t=>t.mins?'Up to '+t.mins+' min':'No time limit'
@@ -104,31 +263,40 @@ function repRange(m,t=training){
 }
 function dose(m){return m.sets+' × '+repRange(m).join('–')+' reps'}
 function routineName(t=training){
- return t.kind==='Aerobic'?'Cardio intervals':phases[t.split][t.phase]+(t.kind==='Mixed'?' + cardio':'')
+ return t.kind==='Aerobic'?'Cardio intervals':phases[t.split][t.phase]+(cycleSize(t)>1?' '+('ABC'[visit(t)]):'')+(t.kind==='Mixed'?' + cardio':'')
 }
 function routine(t=training){
  const indices=t.place==='Gym'?(t.gear[t.gym]??gyms[t.gym]?.[6]??[]):[],cardio=indices.find(i=>i<4)
  const aerobic={name:machines[cardio]||'Brisk marching',pose:['march','cycle','march','seatedrow'][cardio]||'march',note:'Alternate an easy minute with a slightly brisker minute. Keep a conversational pace.',time:t.kind==='Aerobic'?(t.mins||38)-8:6}
- const warm={name:'Warm up',pose:'walk',note:'Start easy. Practice the first movement with little or no load.',time:5}
+ const warm=warmup(t)
  const cool={name:'Cool down',pose:'walk',note:'Walk easily and let your breathing settle.',time:3}
  if(t.kind==='Aerobic')return [warm,aerobic,cool]
  const cap=t.mins?Math.max(1,Math.floor((t.mins-8-(t.kind==='Mixed'?6:0))/4)):Infinity
  const list=[],seen=new Set(),groups={}
- for(const k of sessions[t.split][t.phase]){
-  if(list.length>=cap)break
-  const [group,pattern]=patterns[k],options=eligible(k,t)
-  if(!options.length||groups[group]>=2)continue
-  const [name,pose,eq,note,isolated]=options[t.swaps[k]??0]||options[0]
-  if(seen.has(name))continue
+ const order=t.split!=='upper'?sessions[t.split][t.phase]:t.phase?['quad','hinge','curlleg','knee','calf','hips','core']:['chest','row','overhead','incline','vertical','biceps','triceps','shoulder','core']
+ for(const k of order){
+  const options=eligible(k,t)
+  if(!options.length)continue
+  const choice=pickLift(k,t,options,list)
+  if(!choice)continue
+  const [name,pose,eq,note,isolated]=choice
+  const group=muscleGroup(k,name),pattern=slotLabel(k,name)
+  if(seen.has(name)||groups[group]>=2)continue
   const sets=t.sets[k]??(t.level==='Beginner'||(t.level!=='Advanced'&&['calf','hips','biceps','overhead','core'].includes(k))?1:2)
   list.push({k,group,pattern,name,pose,eq,note,sets,isolated,available:options.length})
   seen.add(name);groups[group]=(groups[group]||0)+1
  }
- // If a vertical pulling station is unavailable, the other back movement stays horizontal.
+ if(t.split==='upper'&&!t.phase){
+  const dip=list.some(m=>m.pose==='dip')
+  if(dip&&list.some(m=>m.k==='chest')&&list.some(m=>m.k==='incline'))list.splice(list.findIndex(m=>m.k==='incline'),1)
+  const priority=dip?['overhead','row','chest','vertical','incline','biceps','triceps','shoulder','core']:sessions.upper[0]
+  list.sort((a,b)=>priority.indexOf(a.k)-priority.indexOf(b.k))
+ }
+ list.splice(cap)
  return [warm,...list,...(t.kind==='Mixed'?[aerobic]:[]),cool]
 }
 function workoutControls(t=training){
- return '<div class="split">'+select('split','Routine split',Object.entries(splits),t.split)+select('phase','Session',phases[t.split].map((s,i)=>[i,s]),t.phase)+'</div><p class="fine">'+(t.split==='full'?'FBEOD · Alternate A and B, leaving a rest day between sessions.':t.split==='upper'?'Alternate upper and lower days, with recovery days as needed.':'Push pairs with quads. Pull pairs with hamstrings. Allow time for recovery.')+'</p>'
+ return '<div class="split">'+select('split','Routine split',Object.entries(splits),t.split)+select('phase','Session',phases[t.split].map((s,i)=>[i,s]),t.phase)+'</div>'+rotationSelect(t)+'<p class="fine">'+(t.split==='full'?'FBEOD · Alternate A and B, leaving a rest day between sessions.':t.split==='upper'?'Alternate upper and lower days, with recovery days as needed.':'Push pairs with quads. Pull pairs with hamstrings. Allow time for recovery.')+'</p>'
 }
 function trainingFields(t,brief=false){
  const selectOne=(key,title,list)=>select(key,title,list.map(v=>[v,v]),t[key])
@@ -139,11 +307,11 @@ function trainingFields(t,brief=false){
 }
 function readRoutine(d){
  const val=k=>d.get(k),level=val('levelTrain')
- return {place:val('place'),kind:val('kind'),split:val('split'),phase:+val('phase'),level,figure:val('figure'),unit:val('unit'),mins:+val('mins'),homeGear:d.getAll('home').map(Number),effort:val('effort')==='limit'&&level!=='Advanced'?'easy':val('effort')}
+ return {offset:+val('offset')||0,variation:val('variation')||'same',place:val('place'),kind:val('kind'),split:val('split'),phase:+val('phase'),level,figure:val('figure'),unit:val('unit'),mins:+val('mins'),homeGear:d.getAll('home').map(Number),effort:val('effort')==='limit'&&level!=='Advanced'?'easy':val('effort')}
 }
 function applyRoutine(d){
  const next=readRoutine(d)
- const changed=['place','kind','split','phase','level','mins','homeGear'].some(k=>String(training[k])!==String(next[k]))
+ const changed=['place','kind','split','phase','level','mins','homeGear','variation','offset'].some(k=>String(training[k])!==String(next[k]))
  if(changed){PaceWeek.clearChecks();training.done=[];training.swaps={};training.sets={}}
  Object.assign(training,next)
  Journal.persist()
@@ -154,10 +322,73 @@ function setupRoutine(t=training){
 function updatePhaseOptions(f){
  f.elements.phase.innerHTML=options(phases[f.elements.split.value].map((s,i)=>[i,s]),0)
 }
-function workoutAdjust(k){
+function liftGuide(name,brief=false){
+ const {key,target,assist,opt}=anatomy(name)
+ if(!opt)return ''
+ const [,pose,eq,note]=opt
+ const equip=eq.map(index=>machines[index]).join(' · ')||'Bodyweight'
+ const cues={
+  quad:'Keep your foot in contact with the platform. Let your knees follow the direction of your toes.',
+  knee:'Pause briefly at the top. Lower the pad under control without lifting your hips.',
+  hinge:'Keep your head in line with your spine. Finish tall, without arching your back.',
+  curlleg:'Let the knee move while the thigh stays supported. Resist the pad on the way down.',
+  calf:'Move through a comfortable range at the ankle. Avoid bouncing out of the bottom.',
+  hips:'Keep your pelvis still. Pause at the end of each repetition before returning slowly.',
+  chest:/fly/i.test(name)?'Keep a soft bend in each elbow. Bring the arms together in an arc without shrugging.':'Let your elbows track comfortably below shoulder level. Avoid bouncing at the bottom.',
+  incline:'Keep both shoulder blades supported and lower only as far as your shoulders allow.',
+  row:'Let your shoulder blades glide as you reach. Avoid rocking the trunk or shrugging.',
+  vertical:'Lead with your elbows and keep the neck neutral. Avoid swinging or pulling behind the neck.',
+  biceps:'Keep your wrist straight. Lower slowly until the elbow is comfortably extended.',
+  triceps:'Keep your upper arm steady. Return only as far as you can control the resistance.',
+  overhead:pose==='dip'?'Keep your forearms steady. Start with a short, pain-free range.':'Keep the ribs down. Use a comfortable elbow position and avoid forcing the stretch.',
+  shoulder:pose==='pressUp'?'Keep your forearms under the handles. Keep your lower back supported.':'Initiate with the elbow. Avoid swinging the torso for momentum.',
+  core:'Exhale through the effort. Stay unhurried and avoid using momentum.'
+ }
+ return `<div class="pp-muscles"><span>${target}</span>${assist.map(m=>'<span>'+m+'</span>').join('')}</div>`+
+  (brief?'':`<p class="pp-meta">Primary · ${target}${assist.length?' &nbsp; Assists · '+assist.join(', '):''}</p>
+  <div class="pp-art">${exerciseArt(pose,name,true)}${motionButtons()}</div>
+  <p class="pp-meta">${slotLabel(key,name)} · ${equip}</p>
+  <ol class="pp-form"><li>${note}</li><li>${cues[key]}</li></ol>
+  <p class="fine">${eq.includes(34)?'Log only the weight added to your belt. ':''}Use a light practice set first. Stop if you feel pain. Machines vary by model.</p>`)
+}
+let libraryFilter='',libraryQuery='',libraryGear=false
+function library(){
+ const list=Object.entries(patterns).flatMap(([k,entry])=>entry[2].map(([name,pose,eq],i)=>({k,i,name,pose,eq,group:muscleGroup(k,name)})))
+ const tags=[...new Set(list.map(v=>v.group))].sort()
+ modal('Exercise library',`<p class="fine">${list.length} movement guides · select a lift to see the full rep.</p>
+  <label>Find a movement<input type="search" id="lift-search" placeholder="Try cable, chest or RDL"></label>
+  <div class="pp-tags">${['',...tags].map(t=>'<button type="button" data-group="'+t+'">'+(t||'All')+'</button>').join('')}</div>
+  ${check('onlyAvailable','yes','Only exercises for my current setup',libraryGear)}<p id="lib-count" class="fine" role="status"></p><div class="pp-lib"></div>`)
+ const input=$('#lift-search')
+ input.value=libraryQuery
+ function display(){
+  const terms=libraryQuery.trim().toLowerCase().replace(/\brdl\b/g,'romanian').split(/\s+/)
+  const rows=list.filter(v=>(!libraryFilter||v.group===libraryFilter)&&(!libraryGear||eligible(v.k).some(o=>o[0]===v.name))&&terms.every(t=>[v.name,v.group,anatomy(v.name).target,...v.eq.map(i=>machines[i])].join(' ').toLowerCase().includes(t)))
+  for(const b of dialog.querySelectorAll('[data-group]'))b.setAttribute('aria-pressed',String(b.dataset.group===libraryFilter))
+  $('#lib-count').textContent=rows.length?rows.length+' exercises':'No exercises match. Try another muscle or equipment filter.'
+  $('.pp-lib').innerHTML=rows.map(v=>`<button type="button" data-guide="${v.k}:${v.i}"><span class="pp-stills">${GuideArt(v.pose,v.name,0)}${GuideArt(v.pose,v.name,1)}</span><b>${v.name}</b><small>${v.group} · ${v.eq.length?machines[v.eq[0]]:'Bodyweight'}</small></button>`).join('')
+ }
+ input.oninput=()=>{libraryQuery=input.value;display()}
+ $('[name=onlyAvailable]').onchange=e=>{libraryGear=e.target.checked;display()}
+ $('.pp-tags').onclick=e=>{const b=e.target.closest('[data-group]');if(b){libraryFilter=b.dataset.group;display()}}
+ display()
+}
+document.addEventListener('click',e=>{
+ const b=e.target.closest('[data-guide]')
+ if(!b)return
+ if(b.dataset.guide==='library'){library();return}
+ const [k,i]=b.dataset.guide.split(':'),name=patterns[k][2][+i][0]
+ const allowed=eligible(k).some(o=>o[0]===name)
+ const active=!PaceWeek.rest()&&routine().some(o=>o.k===k)
+ modal(name,liftGuide(name)+(allowed&&active?'<button class="btn dark wide" data-propose-lift>Review for my session</button>':'<p class="fine">'+(allowed?'This movement pattern isn’t in today’s session.':'This lift is outside your selected equipment or training style.')+'</p>')+'<button type="button" class="textbtn" data-guide="library">Back to exercise library</button>')
+ const apply=$('[data-propose-lift]')
+ if(apply)apply.onclick=()=>workoutAdjust(k,name)
+})
+function workoutAdjust(k,requested){
  const v=routine().find(o=>o.k===k)
  if(!v)return
- modal(v.group+' · exercise',exerciseArt(v.pose,v.name,true)+motionButtons()+'<form id="lift" data-key="'+k+'">'+select('option','Available variations',eligible(k).map(([name],i)=>[i,name]),training.swaps[k]??0)+'<p class="fine" id="liftcue">'+v.note+'</p>'+select('sets','Working sets',[[1,'1 set'],[2,'2 sets']],v.sets)+'<p class="fine">'+v.pattern+'. These variations use the equipment you selected. Warm-up sets are separate.</p>'+submit('Apply to session')+'</form>')
+ const name=requested||v.name
+ modal(name,'<section id="liftcue">'+liftGuide(name)+'</section><form id="lift" data-key="'+k+'">'+select('option','Available variations',eligible(k).map(([name],i)=>[i,name]),eligible(k).findIndex(o=>o[0]===name))+select('sets','Working sets',[[1,'1 set'],[2,'2 sets']],v.sets)+'<p class="fine">These lifts use your chosen equipment. Exercise choices apply to this variation. Set counts apply to the movement across days.</p>'+submit('Apply to session')+'</form>')
 }
 // Original instructional schematics. Each pose specifies joints, support surfaces and a movement arrow.
 const poses={
@@ -203,13 +434,13 @@ function workouts(){
  for(const m of lifts)tot[m.group]=(tot[m.group]||0)+m.sets
  const selects=(name,label,vals)=>select(name,label,vals.map(v=>[v,v]),t[name])
  const summaryText=t.effort==='easy'?'Leave 2–3 good reps in reserve.':t.effort==='hard'?'Finish with 1–2 clean reps left.':'Experienced lifters can stop at technical failure on the last set of a marked isolation machine. Keep 1–2 reps in reserve elsewhere.'
- return heading('Your workout','Choose a split, then adapt it to your equipment.',btn('coach:training',ic('spark')+'Ask Pace AI','btn coach-cta')+btn('routinePrefs',ic('tune')+'<span>Customize</span>','btn dark'))+
+ return heading('Your workout','Choose a split, then adapt it to your equipment.',btn('coach:training',ic('spark')+'Ask Pace AI','btn coach-cta')+'<button type="button" class="btn subtle" data-guide="library">Exercise library</button>'+btn('routinePrefs',ic('tune')+'<span>Customize</span>','btn dark'))+
  PaceWeek.bar(true)+Journal.bar()+(PaceWeek.rest()?PaceWeek.restView():'<div class="layout workout"><section><div class="session"><span class="eyebrow">'+placeName()+' · '+t.level+' · '+trainingTime(t)+'</span><h2>'+routineName()+'</h2><button type="button" class="btn focus-launch" data-focus="start">'+ic('Workouts',18)+(finished?'Review workout':t.done.length?'Resume workout':'Start workout')+ic('arrow',17)+'</button><span>'+(finished?'Session complete':t.done.length+' of '+items.length+' blocks done')+'</span><div class="track"><i style="width:'+t.done.length*100/items.length+'%"></i></div></div>'+
- (lifts.length?'<div class="lifting"><div class="between"><h3>Working sets</h3>'+btn('phase','Next session '+ic('next',15),'textbtn')+'</div><div class="chips">'+Object.entries(tot).map(([k,n])=>'<span>'+k+' · '+n+'</span>').join('')+'</div><p class="fine">Direct sets by primary muscle. Compound lifts also work other muscles. '+summaryText+' Rest long enough to repeat with good form. Reps are per side when applicable.</p></div>':'')+
- items.map((m,i)=>'<article class="exercise liftrow">'+(m.k?'<button type="button" data-do="lift:'+m.k+'" aria-label="See '+m.name+' diagram">'+exerciseArt(m.pose,m.name)+'</button>':exerciseArt(m.pose,m.name))+'<div><label><input type="checkbox" data-exercise="'+i+'" '+(t.done.includes(i)?'checked':'')+'><b>'+m.name+'</b></label><span class="dose">'+(m.k?dose(m)+' · '+m.group:m.time+' minutes')+'</span><small>'+(m.k?m.pattern+' · ':'')+m.note+(m.isolated&&t.effort==='limit'?' Last set only · stop when form would break.':'')+'</small>'+(m.k?Journal.row(m):'')+'</div></article>').join('')+
+ (lifts.length?'<div class="lifting"><div class="between"><h3>Working sets</h3>'+btn('phase','Next session '+ic('next',15),'textbtn')+'</div><div class="chips">'+Object.entries(tot).map(([k,n])=>'<span>'+k+' · '+n+'</span>').join('')+'</div><p class="fine">Direct sets by primary muscle. Compound lifts also work other muscles. '+summaryText+' Rest long enough to repeat with good form. Reps are per side when applicable.</p></div>':gymStrength(t)?'<div class="pp-verify">Choose strength equipment to see your working sets. '+btn('gear:'+t.gym,'Select equipment','btn dark wide')+'</div>':'')+
+ items.map((m,i)=>'<article class="exercise liftrow">'+(m.k?'<button type="button" data-do="lift:'+m.k+'" aria-label="See '+m.name+' diagram">'+exerciseArt(m.pose,m.name)+'</button>':exerciseArt(m.pose,m.name))+'<div><label><input type="checkbox" data-exercise="'+i+'" '+(t.done.includes(i)?'checked':'')+'>'+(m.k?'<span class="sr">Mark '+m.name+' done</span>':'<b>'+m.name+'</b>')+'</label>'+(m.k?'<button class="name-lift" type="button" data-do="lift:'+m.k+'">'+m.name+' '+ic('next',14)+'</button>':'')+'<span class="dose">'+(m.k?dose(m)+' · '+m.group:m.time+' minutes')+'</span><small>'+(m.k?m.pattern+' · ':'')+m.note+(m.isolated&&t.effort==='limit'?' Last set only · stop when form would break.':'')+'</small>'+(m.k?Journal.row(m):'')+'</div></article>').join('')+
  btn('again',ic('refresh',16)+'Reset progress','textbtn')+'</section><aside><section class="panel"><div class="between"><h2>Routine settings</h2>'+btn('gyms','Find a gym','textbtn')+'</div><div id="train">'+
  select('split','Split',Object.entries(splits),t.split)+select('phase','Session',phases[t.split].map((x,i)=>[i,x]),t.phase)+
- selects('level','Experience',levels)+selects('figure','Guide figure',guides)+selects('place','Where',['Home','Gym'])+selects('kind','Workout style',['Strength','Calisthenics','Aerobic','Mixed'])+select('mins','Time available',durationChoices(t),t.mins)+
+ rotationSelect(t)+selects('level','Experience',levels)+selects('figure','Guide figure',guides)+selects('place','Where',['Home','Gym'])+selects('kind','Workout style',['Strength','Calisthenics','Aerobic','Mixed'])+select('mins','Time available',durationChoices(t),t.mins)+
  (t.place==='Gym'?select('gym','Gym',gyms.map((r,i)=>[i,r[0]+' · '+r[2]]).slice(0,Math.max(25,t.gym+1)),t.gym)+'<p class="fine">'+gearSummary(t.gym)+'</p>'+btn('gear:'+t.gym,ic('tune')+'Check equipment','btn subtle wide'):btn('routinePrefs','Equipment & effort','btn subtle wide'))+
  '</div></section><section class="panel"><h3>Training notes</h3><p class="fine">FBEOD means full body every other day. Alternate A and B. Shorter sessions prioritize the first patterns. Exercises without suitable equipment are skipped. Choose a load you control. Technical failure means another clean rep is no longer possible. It is optional. Stop for pain or dizziness. Ask a trainer for setup help.</p><div class="links">'+ext('https://acsm.org/resistance-training-guidelines-update-2026/','ACSM guidance')+ext(refs.nhs,'Exercise guide')+'</div></section></aside></div>')
 }

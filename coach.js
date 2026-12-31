@@ -83,7 +83,7 @@ const PaceCoach=(()=>{
   else if(/\blos(e|ing) (?:some )?(weight|fat)|fat loss|weight loss|cutting\b/.test(s))set('goal','lose',goals.lose)
   else if(/\b(muscle|recomp|stronger|build strength|tone up)/.test(s))set('goal','muscle',goals.muscle)
   else if(/maintain|maintenance|stay (?:my|the same) weight/.test(s))set('goal','maintain',goals.maintain)
-  const ac=/inactive|not (?:very )?active|sedentary|no activity/.test(s)?0:/low active|lightly active|little activity/.test(s)?1:/very active|highly active|(?:train|work out|lift) every day|daily workouts/.test(s)?3:/\bactive\b|regularly|frequently/.test(s)?2:-1
+  const ac=/inactive|not (?:very )?active|sedentary|no activity/.test(s)?0:/low active|lightly active|little activity/.test(s)?1:/very active|highly active/.test(s)?3:/\bactive\b/.test(s)?2:-1
   if(ac>=0)set('activity',ac,active[ac])
   if(!d.only){
    if(/skip location|no location/.test(s)){d.point=null;mark('area','No location')}
@@ -93,7 +93,7 @@ const PaceCoach=(()=>{
     else if(hits.length){d.found=hits;mark('choose')}
     else if(step==='area'||/\b(live in|based in|zip code)\b/.test(s))notes.push('City not matched. Try a five-digit US ZIP.')
    }
-   const price=s.match(/\$\s*(\d+(?:\.\d+)?)|(?:budget(?: is| of)?|spend|under|up to|afford)\s*\$?(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:dollars?|bucks?|\s*\/\s*(?:day|week)|(?:a |per )(?:day|week)|daily|weekly)\b/)||(step==='budget'&&s.match(/^(\d+(?:\.\d+)?)$/))
+   const price=s.match(/\$\s*(\d+(?:\.\d+)?)|(?:budget(?: is| of)?|spend|under|up to|afford)\s*\$?(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:dollars?|bucks?|\s*\/\s*(?:day|week|month)|(?:a |per )(?:day|week|month)|daily|weekly|monthly)\b/)||(step==='budget'&&s.match(/^(\d+(?:\.\d+)?)$/))
    if(price){
     const sum=Number(price[1]||price[2]||price[3]),after=s.slice(price.index+price[0].length),before=s.slice(Math.max(0,price.index-28),price.index)
     const explicitDay=/^\s*(?:dollars?\s*)?(?:(?:a|per|each|\/)\s*)?(?:day|daily)\b/.test(after)||/\bdaily (?:food |grocery )?budget/.test(before)||/\b(?:day|daily)\b/.test(price[0])

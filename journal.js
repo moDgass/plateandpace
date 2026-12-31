@@ -9,8 +9,9 @@ const Journal=(()=>{
  const weights=(sets,unit)=>sets.map(([load,reps])=>(load?load+' '+unit:'Bodyweight')+' × '+reps).join(' · ')
  const since=time=>new Date(time).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'})
  const previous=name=>history.find(r=>r.name===name)
- const cue=m=>m.eq.includes(4)||/dumbbell|hammer curl/i.test(m.name)?(/goblet|overhead|supported|calf/i.test(m.name)?'Log the single dumbbell’s weight.':'Log the weight in one hand, not the pair.'):m.eq.includes(20)?'Use the band’s marked resistance when known. Otherwise use zero for unspecified resistance. Tension varies by setup.':m.eq.length&&m.eq[0]!==19?'Log the displayed machine load. Compare only the same machine and setup.':'Enter added resistance only. For bodyweight use zero. Reps are per side where applicable.'
+ const cue=m=>m.eq.includes(40)?'Record the assistance provided. More assistance makes this easier.':/dip|pull-up|decline sit-up/i.test(m.name)?'Enter only the weight you add. Use zero for bodyweight. Use a weight belt only after you can control the movement.':m.eq.includes(21)?'Record the combined weight of the bar and plates.':m.eq.includes(4)||/dumbbell|hammer curl/i.test(m.name)?(/goblet|overhead|supported|calf/i.test(m.name)?'Log the single dumbbell’s weight.':'Log the weight in one hand, not the pair.'):m.eq.includes(20)?'Use the band’s marked resistance when known. Otherwise use zero for unspecified resistance. Tension varies by setup.':m.eq.length&&m.eq[0]!==19?'Log the displayed machine load. Compare only the same machine and setup.':'Enter added resistance only. For bodyweight use zero. Reps are per side where applicable.'
  function recommend(m,last=previous(m.name)){
+  if(m.eq.includes(40))return 'Log assistance. Increase support if you cannot control a rep.'
   if(!last)return 'First time here? Practice the movement unloaded or with a light weight. Log your own starting load once the reps feel controlled.'
   const [low,high]=repRange(m)
   const comparable=last.sets.every(s=>s[0]===last.sets[0][0])
@@ -23,7 +24,7 @@ const Journal=(()=>{
  const cloudOn=()=>!!globalThis.PaceAccount?.active()
  function record(cloud=false){
   const {split,phase,level,kind,mins,place,homeGear,figure,unit,effort,swaps,sets,done}=training
-  const prefs={split,phase,level,kind,mins,place,homeGear,figure,unit,effort,swaps:cloud||place==='Home'?swaps:{},sets,done:cloud||place==='Home'?done:[]}
+  const prefs={variation:training.variation,offset:training.offset||0,visit:training.visit||0,split,phase,level,kind,mins,place,homeGear,figure,unit,effort,swaps:cloud||place==='Home'?swaps:{},sets,done:cloud||place==='Home'?done:[]}
   if(cloud&&place==='Gym')prefs.equipment=training.gear[training.gym]??gyms[training.gym]?.[6]??[]
   return {history,prefs,week:PaceWeek.progress(cloud)}
  }
@@ -39,8 +40,8 @@ const Journal=(()=>{
    const t=data.prefs,allowed=names(),choice=(k,list)=>list.includes(t[k])
    if(!Array.isArray(data.history)||!choice('split',Object.keys(splits))||!choice('phase',[0,1])||!choice('level',levels)||!choice('kind',['Strength','Calisthenics','Mixed','Aerobic'])||!choice('effort',['easy','hard','limit'])||!choice('place',['Home','Gym'])||!choice('figure',guides)||!choice('unit',units)||!Number.isInteger(t.mins)||t.mins!==0&&(t.mins<15||t.mins>180))return
    if(!Array.isArray(t.homeGear)||!t.homeGear.every(v=>[4,11,19,20].includes(v))||!Array.isArray(t.done))return
-   const map=(data,max)=>Object.fromEntries(Object.entries(data).filter(([k,v])=>Object.hasOwn(patterns,k)&&Number.isInteger(v)&&v>=0&&v<max))
-   Object.assign(training,{level:t.level,kind:t.kind,figure:t.figure,unit:t.unit,effort:t.effort,mins:t.mins,split:t.split,phase:t.phase,homeGear:t.homeGear,place:t.place,sets:map(t.sets,3),swaps:map(t.swaps,20)})
+   const map=(data,max)=>Object.fromEntries(Object.entries(data).filter(([k,v])=>Object.hasOwn(patterns,k.replace(/_[012]$/,''))&&Number.isInteger(v)&&v>=0&&v<max))
+   Object.assign(training,{variation:rotations.some(([v])=>v===t.variation)?t.variation:'same',offset:[0,1,2].includes(t.offset)?t.offset:0,visit:Number.isInteger(t.visit)&&t.visit>=0&&t.visit<7?t.visit:0,level:t.level,kind:t.kind,figure:t.figure,unit:t.unit,effort:t.effort,mins:t.mins,split:t.split,phase:t.phase,homeGear:t.homeGear,place:t.place,sets:map(t.sets,3),swaps:map(t.swaps,20)})
    for(const k in training.sets)if(!training.sets[k])delete training.sets[k]
    if(fromCloud&&t.place==='Gym'){
     // Equipment travels with the routine. Do not associate it with a different local club.
@@ -66,7 +67,7 @@ const Journal=(()=>{
  }
  const action=(s,label,cls='textbtn')=>'<button type="button" class="'+cls+'" data-book="'+s+'">'+label+'</button>'
  function table(m,num,sets,unit){
-  return Array.from({length:num},(_,i)=>`<div class="log-set"><b>Set ${i+1}</b>${field('load'+i,'Weight ('+unit+')',sets[i]?.[0]??sets[0]?.[0]??(m.eq.length?'':0),0,2500,.01)}${field('reps'+i,'Reps',sets[i]?.[1]??'',1,500)}</div>`).join('')
+  return Array.from({length:num},(_,i)=>`<div class="log-set"><b>Set ${i+1}</b>${field('load'+i,(/dip|pull-up|decline sit-up/i.test(m.name)?m.eq.includes(40)?'Assistance (':'Added load (':'Weight (')+unit+')',sets[i]?.[0]??sets[0]?.[0]??(m.eq.length?'':0),0,2500,.01)}${field('reps'+i,'Reps',sets[i]?.[1]??'',1,500)}</div>`).join('')
  }
  function log(k,id=-1,resumeAt=null){
   const record=history[id],m=routine().find(o=>o.k&&o.k===k)||record&&Object.values(patterns).flatMap(([, ,vars])=>vars).map(([name,pose,eq,note])=>({name,pose,eq,note,sets:record.sets.length})).find(x=>x.name===record.name)
@@ -145,6 +146,7 @@ const Journal=(()=>{
    <div class="focus-figure">${exerciseArt(m.pose,m.name,true)}${m.k?motionButtons():''}</div>
    <h3>${m.name}</h3>
    <strong>${m.k?dose(m)+' · '+m.group:m.time+' min'}</strong>
+   ${m.k?liftGuide(m.name,true):''}
    <p>${m.note}${m.isolated&&training.effort==='limit'?' Last set only · stop when form would change.':''}</p>
    ${last?'<div class="last-load">Last · '+weights(last.sets,last.unit)+'</div>':''}
    ${m.k?`<div class="timer focus-rest"><span data-focus-rest role="timer">Rest</span>

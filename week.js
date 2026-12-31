@@ -93,7 +93,7 @@ const PaceWeek=(()=>{
   return Array.from({length:7},(_,i)=>days.includes(i)?(days.indexOf(i)+phase)%2:null)
  }
  const frequency=w=>w.phases.filter(v=>v!=null).length
- const session=(w,t,i)=>w.phases[i]==null?null:{...t,phase:w.phases[i]}
+ const session=(w,t,i)=>w.phases[i]==null?null:{...t,phase:w.phases[i],visit:w.phases.slice(0,i).filter(v=>v===w.phases[i]).length}
  const label=(w,t,i)=>session(w,t,i)?routineName(session(w,t,i)):frequency(w)?'Rest day':'Meals only'
  const title=()=>date(current,current.index)
  const rest=()=>current&&current.phases[current.index]==null
@@ -159,7 +159,18 @@ const PaceWeek=(()=>{
  }
  // Search complete weeks. Each replacement is priced against the other six
  // days, so using leftover food costs nothing until another pack is needed.
+ // Favor a shop-ready list when otherwise comparable meals fit equally well.
+ // A missing local quote is never a reason to break a user's diet or a budget.
+ function quoteGaps(x){
+  if(!spot||x.groceryMode==='web'||x.skipRecipes)return new Set()
+  const stores=storeRows().filter(r=>storeId(r)&&(r.shop||r.store||branches.has(storeId(r))||cartEdits.has(storeId(r))||RETAIL.local[r.key]))
+  if(!stores.length)return new Set()
+  const keys=Object.keys(standardGoods)
+  const gaps=keys.filter(k=>!stores.some(r=>cartPack(r,k,'local',true).cost!=null))
+  return new Set(gaps.length===keys.length?[]:gaps.filter(k=>!x.pantry.includes(k)&&x.prices[k]==null))
+ }
  function optimize(x,pool){
+  const missingLocally=quoteGaps(x)
   const variety=x.rotation==='repeat'?.14:x.rotation==='variety'?2.15:1
   const base=totals([],x,PP.extras),cap=budget(x),packs={},fee=base.additions+x.fee+(x.buyCost||0)
   for(const k of Object.keys(goods)){
@@ -179,7 +190,10 @@ const PaceWeek=(()=>{
     fit+=variety*(combos[a.id]||0)*.11
     combos[a.id]=(combos[a.id]||0)+1;prev=a
    }
-   for(const [k,n] of Object.entries(need))if(!x.pantry.includes(k))spend+=packs[k](n)
+   for(const [k,n] of Object.entries(need))if(!x.pantry.includes(k)){
+    spend+=packs[k](n)
+    if(n>0&&missingLocally.has(k))fit+=.48
+   }
    const over=Math.max(0,spend-Math.min(cap,x.checkoutCap||cap),x.basis==='portion'?portion-cap:0)
    return fit+(over?20+over/Math.max(1000,cap)*40:0)+spend/Math.max(1000,cap)*(x.rotation==='repeat'?1.3:.22)+(x.rotation==='repeat'?Object.keys(seen).length*.075:0)
   }
@@ -267,7 +281,7 @@ const PaceWeek=(()=>{
   if(!current)return
   const i=current.index
   plan=current.days[i]
-  if(!rest())training.phase=current.phases[i]
+  if(!rest())Object.assign(training,session(current,training,i))
   training.done=current.checks[i]?.slice()||[]
  }
  function install(w){
@@ -366,8 +380,8 @@ const PaceWeek=(()=>{
  function daySummary(t){
   const [cal,protein]=t.facts
   return `<section class="summary" aria-label="Day totals"><div class="budget"><div class="key">${ic('Meals',18)}${title()} · ${label(current,training,current.index)}</div>
-  <div class="wk-daily">${money(t.portion-p.fee)}${t.portionMissing?'+':''} <small>planned portions</small></div>
-  <span class="wk-guide">${money(Math.round(budget(p)/7))}/day average budget · fees counted once</span></div>
+  <div class="wk-daily">${money(t.portion-p.fee)}${t.portionMissing?'+':''} <small>cost of today’s portions</small></div>
+  <span class="wk-guide">${money(budget(p))} ÷ 7 = ${money(Math.round(budget(p)/7))}/day average allowance · fees counted once</span></div>
   ${ring(cal,p.cal,'flame','Calories',' kcal')}${ring(protein,p.protein,'bolt','Protein',' g')}</section>`
  }
  function workoutName(){return current?label(current,training,current.index):routineName()}
@@ -469,13 +483,13 @@ const PaceWeek=(()=>{
   w.phases=w.phases.map((old,i)=>{
    const v=chosen.includes(i)?phase:null
    if(v!=null)phase=1-phase
-   if(old!==v)delete w.checks[i]
+   if(old!==v||w.phases.slice(0,i).filter(v=>v!=null).length!==chosen.filter(day=>day<i).length)delete w.checks[i]
    return v
   })
   if(!checkTraining(w,training)){toast('Choose equipment for both sessions in Workouts first.');return}
   install(w);Journal.persist();update('Training days updated')
  })
- return {active,budget,all,basket,calculate,rowsAt,dayKey,date,label,todayIndex,jump,trip:()=>current?.trip,setTrip:value=>{if(current)current.trip=value},extras,localDate,start,frequency,trainingCount,schedule,session,checkTraining,create,withPrices,
+ return {active,budget,all,basket,quoteGaps,calculate,rowsAt,dayKey,date,label,todayIndex,jump,trip:()=>current?.trip,setTrip:value=>{if(current)current.trip=value},extras,localDate,start,frequency,trainingCount,schedule,session,checkTraining,create,withPrices,
   restore,restoreChecks,progress,clearChecks,align,install,sync,snapshot,record,replaceArea,overview,bar,storeInfo,daySummary,workoutName,
   title,rest,restView,advance,show,editDays,refit,shopLink,shopping,index:()=>current?.index||0}
 })()

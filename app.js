@@ -55,7 +55,7 @@ const portion=q=>q===1?'1 serving':q+' servings'
 const main=$('main'),dialog=$('dialog')
 const cloudPlan=()=>!!globalThis.PaceAccount?.active()
 let view='Meals',p=defaults(),plan=[],saved=false,filter='All',variants=[]
-let training={place:'Home',kind:'Strength',mins:40,gym:0,gear:{},homeGear:[],done:[],split:'full',phase:0,effort:'easy',level:'Beginner',figure:'Male',unit:'lb',swaps:{},sets:{}}
+let training={place:'Home',kind:'Strength',mins:40,gym:0,gear:{},homeGear:[],done:[],split:'full',phase:0,variation:'ab',visit:0,offset:0,effort:'easy',level:'Beginner',figure:'Male',unit:'lb',swaps:{},sets:{}}
 const key='plate-pace-pilot-v1'
 dialog.addEventListener('close',()=>{if(!dialog.open){dialog.replaceChildren();PaceDrive.schedule()}})
 // Checkmarks belong to one serving on a calendar date. Changing the
@@ -141,7 +141,7 @@ function persist(){
  PaceWeek.sync()
  if(cloudPlan()){PaceAccount.changed();return}
  if(!saved||spot?.gps||PP.extras.length||!plan.length||PaceWeek.all().some(([i])=>!!meals[i].custom))return
- try{localStorage.setItem(key,JSON.stringify({version:5,p,plan,spot,week:PaceWeek.record(),mealChecks:MealProgress.record()}))}
+ try{localStorage.setItem(key,JSON.stringify({version:5,recipeBase:coreCount,p,plan,spot,week:PaceWeek.record(),mealChecks:MealProgress.record()}))}
  catch{saved=false;toast('Saving is blocked. This plan stays in this tab.')}
 }
 let toastId
@@ -164,10 +164,39 @@ function render(){
 function heading(title,sub,buttons=''){
  return `<div class="heading"><div><h1>${title}</h1><p>${sub}</p></div><div class="actions">${buttons}</div></div>`
 }
+// Explanations belong to the active tab. Never serialize the calculator inputs.
+let lastEstimate
+const activityLabels=['Inactive','Low active','Active','Very active']
+function rationale(kind,value,e=lastEstimate){
+ const protein=kind==='protein',known=e&&e[kind]===value
+ if(protein){
+  const math=known?`<b>${+e.lb.toFixed(2)} lb × 0.7 ≈ ${value} g/day</b><p>That’s about 1.54 g/kg. For ${e.kg.toFixed(1)} kg, the common training range of 1.4–2.0 g/kg is about ${Math.round(e.kg*1.4)}–${Math.round(e.kg*2)} g/day.</p>`:'<b>'+value+' g/day · current target</b><p>The optional lifting estimate uses 0.7 g per pound of body weight, about 1.54 g/kg. Set a target in Preferences to fit your needs.</p>'
+  return math+'<p>Protein supports repair after training. In a review of resistance training studies, extra protein above about 1.6 g/kg per day added little lean mass on average. One gram per pound is about 2.2 g/kg. You don’t have to match your weight in pounds.</p><p>Needs vary with training, energy intake and health. Treat this as a starting point.</p>'+ext('https://pubmed.ncbi.nlm.nih.gov/28698222/','Training review')+' · '+ext('https://pubmed.ncbi.nlm.nih.gov/28642676/','Sports nutrition guidance')
+ }
+ let math='<b>'+value.toLocaleString('en-US')+' kcal/day · current target</b><p>To see the calculation for your body, use Estimate in Preferences. Measurements stay in this tab and aren’t saved with your plan.</p>'
+ if(known){
+  const {sex,level,age,cm,kg,base,shift}=e
+  const [a,b,c,d]=PP.energyFactors(sex,level)
+  math=`<b>${base.toLocaleString('en-US')} kcal for estimated maintenance</b>
+   <p>${age} years · ${cm.toFixed(1)} cm · ${kg.toFixed(1)} kg · ${sex==='M'?'male':'female'} DRI equation. ${shift?'Your goal adjustment adds '+(shift>0?'+':'')+shift+' kcal, giving '+value+' kcal/day.':'The plan uses maintenance calories. Building muscle while maintaining weight adds no automatic surplus.'}</p>
+   <div class="pp-math">${activityLabels.map((label,i)=>'<span class="'+(i===level?'chosen':'')+'">'+label+'<b>'+energy(sex,i,age,cm,kg)+' kcal</b></span>').join('')}</div>
+   <p>${activityLabels[level]} · ${a} − ${b} × ${age} + ${c} × ${cm.toFixed(2)} + ${d} × ${kg.toFixed(2)}. Rounded to the nearest 10 kcal.</p>`
+ }
+ return math+'<p>Maintenance covers basic body functions, digestion, daily movement and training. Pick activity for your whole week. Very active means sustained activity most days, including physical work or long training sessions. Gym frequency alone can overstate it. Don’t add workout calories twice.</p><p>This is an adult estimate. Compare your trend over several weeks at a consistent intake and revisit activity if your weight drifts. A dietitian can help personalize it.</p>'+ext(refs.energy,'DRI equations and activity examples')
+}
+function whyTargets(cal,protein,e){
+ return '<div class="pp-why">'+[['cal',cal,'kcal'],['protein',protein,'g protein']].map(([kind,n,u])=>'<details><summary>'+n+' '+u+' · Why?</summary><div>'+rationale(kind,n,e)+'</div></details>').join('')+'</div>'
+}
 function ring(value,goal,type,title,unit){
  const ratio=Math.min(100,100*value/goal)
- return `<div class="ring-block ${type}"><div class="ring"><svg viewBox="0 0 76 76" aria-hidden="true"><circle cx="38" cy="38" r="33"/><circle cx="38" cy="38" r="33" pathLength="100" stroke-dasharray="${ratio} 100"/></svg>${ic(type,26)}</div><div><span>${title}</span><strong>${value.toLocaleString('en-US')}${unit}</strong><small>of ${goal.toLocaleString('en-US')}${unit}</small></div></div>`
+ return `<button type="button" data-why="${type}" title="${type==='bolt'?'Lifting estimate · 0.7 g/lb when calculated. Select for the evidence.':'Select to see how weight, height, age and activity affect maintenance.'}" aria-haspopup="dialog" class="ring-block ${type}"><span class="ring"><svg viewBox="0 0 76 76" aria-hidden="true"><circle cx="38" cy="38" r="33"/><circle cx="38" cy="38" r="33" pathLength="100" stroke-dasharray="${ratio} 100"/></svg>${ic(type,26)}</span><span class="pp-stats"><span>${title}</span><strong>${value.toLocaleString('en-US')}${unit}</strong><small>of ${goal.toLocaleString('en-US')}${unit} · Why?</small></span></button>`
 }
+document.addEventListener('click',event=>{
+ const b=event.target.closest('[data-why]')
+ if(!b)return
+ const key=b.dataset.why==='bolt'?'protein':'cal'
+ modal(key==='protein'?'Your protein target':'Your calorie target','<div class="pp-reason">'+rationale(key,p[key])+'</div>'+btn('prefs','Adjust targets','btn dark wide'))
+})
 // Package comparisons keep the recipe amount fixed. Only use the selected
 // branch and the same named product with convertible package units.
 const optionCache=new Map()
@@ -243,6 +272,9 @@ function moneyColumns(t){
  return side('portion','Portions eaten',t.portion,t.portionMissing,p.basis==='portion'?budget:null)+side('cart','Est. checkout',t.checkout,t.unpriced||t.missing,p.basis==='cart'?budget:p.checkoutCap)
 }
 function usedIngredient(i,k){return PP.substitute(i,k,p)}
+function prepNote(k){
+ return ({chicken:'Measure raw. Thaw in the refrigerator. Use a separate cutting board.',beef:'Measure raw. Break into small, even pieces as it cooks.',turkey:'Keep raw ground poultry separate from ready-to-eat ingredients.',rice:'Weigh dry before cooking. Use the water ratio for brown rice.',whiteRice:'Weigh dry. Measure water according to the rice label.',wraps:'Separate and warm just before folding.',salmon:'Use cooked pouch salmon. Flake with a fork just before adding.',tuna:'Open the ready-to-eat pouch just before serving.',beans:'Drain and rinse before measuring.',corn:'Drain well to keep the filling from turning watery.',vegMix:'Drain before heating.',pasta:'Weigh dry. Follow the chickpea pasta label and test early for tenderness.',macaroni:'Measure dry and reserve some cooking water before draining.',yogurt:'Use plain Greek yogurt. Keep chilled until serving.',eggs:'For a partial egg, beat a whole egg and measure the share. Wash hands after handling.',tofu:'Drain, press gently and pat dry before cutting.',broccoli:'Cook from frozen according to the package.',berries:'Follow package cooking directions before serving.',tomatoes:'Wash under running water before slicing.',spinach:'Wash if the package does not say ready to eat.',avocado:'Wash the skin before cutting. Cut just before serving.',pb:'Stir separated nut butter before measuring.',oats:'Measure dry. Check the packet for cooking time and water ratio.',cheddar:'Grate just before melting for an even layer.',bread:'Toast just before assembly for a crisp base.',banana:'Choose ripe fruit for sweeter flavor.',oil:'Measure before heating the pan.',sauce:'Stir before measuring.'})[k]||''
+}
 function recipeDirections(row){
  let text=row.m.how
  for(const k of Object.keys(row.m.items)){
@@ -501,6 +533,7 @@ function prefs(seed,near){
  ${select('goal','Your goal',[['maintain','Maintain weight'],['muscle','Build muscle, maintain weight'],['gain','Gain weight & muscle'],['lose','Lose weight']],p.goal)}
  <p class="fine">Enter your own goals or calculate an estimate below to fill both fields automatically.</p>
  <div class="split">${field('cal','Calories (kcal)',p.cal,1,20000)}${field('protein','Protein (g)',p.protein,1,1000)}</div>
+ <div id="prefs-why">${whyTargets(p.cal,p.protein)}</div>
  ${estimatorFields()}
  <p class="fine">Targets are planning inputs. A registered dietitian can help you set individual goals. We look for meals within budget that fit your calorie and protein goals. Your preferred number of meals out may vary.</p>
  <p role="alert" class="error"></p>${submit('Build my day')}</form>`)
@@ -510,11 +543,12 @@ function prefs(seed,near){
  budgetCaption($('#prefs'))
 }
 function estimatorFields(){return ` <details id="calc"><summary>Estimate my calories & protein</summary>
- <p>Optional for adults 19+ who lift regularly. Skip this during pregnancy or breastfeeding, or if you need clinical guidance. Measurements stay in this form and are never saved.</p>
+ <p>Optional for adults 19+ who lift regularly. Skip this during pregnancy or breastfeeding, or if you need clinical guidance. Measurements stay in this tab and aren’t saved with the plan.</p>
  <div class="split">${select('sex','DRI equation',[['','Select'],['F','Female'],['M','Male']],'')}${field('age','Age (years)','',19,120)}
  ${select('units','Measurement system',[[0,'US · inches / lb'],[1,'Metric · cm / kg']],0)}${select('level','Activity level',[['','Select'],[0,'Inactive'],[1,'Low active'],[2,'Active'],[3,'Very active']],'')}
  ${field('height','Height (inches)','',1,300,.1)}${field('weight','Weight (lb)','',1,1500,.1)}</div>
- ${btn('estimate','Calculate estimate','btn subtle wide')}<p id="result" role="status"></p>
+ <p class="fine">Count your whole day. Low active can mean daily tasks plus an hour of brisk walking. Save Very active for sustained high activity most days. Gym frequency alone can be misleading.</p>
+ ${btn('estimate','Calculate estimate','btn subtle wide')}<div id="result" role="status"></div>
  <p class="fine">${ext(refs.energy,'Health Canada equations')} · ${ext('https://pubmed.ncbi.nlm.nih.gov/28698222/','Protein research')} · 0.7 g/lb is an editable lifting target. Individual needs vary. Check your goals with a dietitian.</p></details>`}
 function estimate(f=$('#prefs')){
  const d=new FormData(f),a=+d.get('age'),h=+d.get('height'),w=+d.get('weight'),metric=+d.get('units')
@@ -529,7 +563,9 @@ function estimate(f=$('#prefs')){
  f.elements.cal.value=v+shift
  f.elements.protein.value=protein
  f.dataset.estimate='applied'
- $('#result').innerHTML=`<strong>Applied ${v+shift} kcal · ${protein} g protein / day</strong><br>${info} Protein uses 0.7 g per pound. Both targets above are ready. You can edit either one before building your day. ${btn('targets','Review targets','textbtn')}`
+ if(f.querySelector('#prefs-why'))$('#prefs-why').hidden=true
+ f.ppEstimate={cal:v+shift,protein,kg,lb:kg/.45359237,cm,age:a,sex:d.get('sex'),level:+d.get('level'),base:v,shift}
+ $('#result').innerHTML=`<strong>Applied ${v+shift} kcal · ${protein} g protein / day</strong>${whyTargets(v+shift,protein,f.ppEstimate)}${info} Review your numbers before continuing. ${btn('targets','Review targets','textbtn')}`
 }
 function nutrients(f){return '<div class="macros">'+['kcal','protein','carbs','fat'].map((l,j)=>'<span><strong>'+Number(f[j].toFixed(1))+(j?' g':'')+'</strong>'+l+'</span>').join('')+'</div>'}
 function amount(k,n){
@@ -567,14 +603,14 @@ function cook(j){
   $('#cook-list').innerHTML=`<div class="between"><h3>Ingredients</h3><span id="cook-ready" role="status"></span></div>
    <p class="fine">${portion(r.q*p.people)} in total. ${all?'Times are for one meal. Plan extra time for a larger batch. ':''}${r.items.eggs%1?'Beat a whole egg to measure a partial egg.':''}</p>
    ${ingredientChanges(r)}
-   ${ingredients.map(([key,n])=>`<label><input type="checkbox"><span>${goods[key][0]}</span><b>${amount(key,n)}</b></label>`).join('')}`
+   ${ingredients.map(([key,n])=>`<label><input type="checkbox"><span>${goods[key][0]}<small class="prep-mini">${prepNote(key)}</small></span><b>${amount(key,n)}</b></label>`).join('')}`
   const count=()=>$('#cook-ready').textContent=document.querySelectorAll('#cook-list input:checked').length+' of '+ingredients.length+' ready'
   $('#cook-list').onchange=count;count()
  }
  function step(){
   const done=where===directions.length
   $('#cook-step').innerHTML=`<span class="eyebrow">${done?'Recipe complete':'Step '+(where+1)+' of '+directions.length}</span>
-   <p>${done?'Your plan stays the same. You can log your serving on the meal plan when you eat it.':directions[where]}</p>
+   <p>${done?'Divide into the planned portions. Refrigerate perishable leftovers in shallow containers within 2 hours, or 1 hour above 90°F. Freeze portions for later in the week. Reheat leftovers to 165°F.':directions[where]}</p>
    ${!done&&where===directions.length-1&&m.tip?'<small>'+m.tip+'</small>':''}`
   back.disabled=where===0
   next.textContent=done?'Back to meals':where===directions.length-1?'Finish recipe':'Next step'
@@ -592,6 +628,7 @@ function meal(j){
  ${m.brand?`<div class="panel"><b>${m.brand} · ${b.addr}</b><p>${b.link&&!b.link.includes('google.com/maps')&&!b.link.includes('openstreetmap.org')?ext(b.link,'Official site')+'<br>':''}${m.custom&&!b.factNote?'Entered by you':priceMeta({...m,branch:{...b,factNote:b.factNote||(i===3?'Chipotle portion calculation':'Nutrition source')}})}${p.prices[PP.priceKey(i,p)]!=null?'<br>Your price override is active.':''}</p>
  <form id="price" data-index="${i}">${field('cost','Your price for one order ($)',r.cost/100,0,2000,.01)}<button class="btn subtle">Update price</button></form></div>`:
  `<div class="between"><h3>Ingredients</h3>${btn('cart','Edit prices','textbtn')}</div>${g.map(([k,v,x])=>`<details class="ing"><summary>${x[0]} · ${amount(k,v)} · ${PP.noPrice(k,p)?'Unpriced':money(Math.round(price(k,p)*v/PP.packYield(k,p)))}</summary>
+  <p class="fine">${prepNote(k)}</p>
  <p class="packdetail"><b>${purchaseName(k)}</b><br>${PP.noPrice(k,p)?'Price missing':money(price(k,p))+' per package'} · ${Math.ceil(v/PP.packYield(k,p))} needed for this recipe</p>
  ${nutrients(x.slice(6,10).map(n=>n*v/p.people))}<p>${x[11]?'Approximate nutrition':'Label-based nutrition'} · ${purchaseSource(k)}${x[12]?' · '+ext(x[12],'Nutrition label'):''}</p>
   ${!p.avoid.length&&!p.pantry.includes(k)&&t.basket[k]?btn('packs:'+k,'Compare sizes','btn subtle'):''}
@@ -610,10 +647,11 @@ function swap(j){
   const unknown=!!(a.storeFallback||(weekly||p.basis==='cart'?a.unpriced||a.missing:a.portionMissing))
   return {cost,unknown,fallback:a.storeFallback}
  }
- const start=priceOf(weekly?PaceWeek.basket():prior)
+ const start=priceOf(weekly?PaceWeek.basket():prior),gapsAtStores=PaceWeek.quoteGaps(p)
  // Rank each serving using the complete basket. A new recipe may share
  // ingredients with other days or need another whole package.
  const all=PaceWeek.all().slice(),target=PaceWeek.index()*p.count+j
+ const near=(a,b,min)=>Math.abs(a-b)/Math.max(Math.abs(b),min)
  const dishes=choices(label,p).filter(i=>!plan.some(([used])=>used===i)).map(i=>{
   const choices=meals[i].brand?[1]:label==='Snack'?PP.sizes.filter(q=>q<=1):PP.sizes
   const options=choices.map(q=>{
@@ -621,27 +659,40 @@ function swap(j){
    all[target]=[i,q]
    const quote=priceOf(weekly?totals(all,p,PP.extras):day)
    const [cal,protein]=day.facts,over=Math.max(0,quote.cost-cap)
-   const fit=1.65*Math.abs(cal-p.cal)/p.cal+Math.abs(protein-p.protein)*(protein<p.protein?2:.19)/p.protein
-   const score=fit+(quote.unknown?20:0)+(over?10+3*over/cap:0)
-   return {i,q,day,row:day.rows[j],...quote,score}
+   const row=day.rows[j],unpriced=quote.unknown||row.incomplete
+   const gaps=row.facts.map((v,k)=>near(v,original.facts[k],[250,20,24,10][k]))
+   const priceGap=near(row.cost,original.cost,250)
+   const localGap=Object.keys(row.items||{}).some(k=>gapsAtStores.has(k))
+   const similar=!over&&!unpriced&&!original.incomplete&&priceGap<=.2&&gaps.every((g,k)=>g<=[.15,.2,.25,.25][k])
+   const overBy=over
+   const basketChange=quote.cost-start.cost
+   const mismatch=.95*gaps[0]+.85*gaps[1]+.22*gaps[2]+.22*gaps[3]+.45*priceGap
+   const fit=1.85*near(cal,p.cal,300)+(protein<p.protein?2.2:.35)*near(protein,p.protein,20)
+   const penalty=(localGap? .55:0)+(unpriced?100:0)+(overBy?10+overBy/Math.max(cap,100)*10:0)+Math.max(0,basketChange)/Math.max(300,cap*.1)*.55
+   const score=penalty+fit+mismatch*.54
+   return {i,q,day,row,...quote,score,localGap,similar,nearScore:penalty+mismatch+fit*.25}
   })
-  return options.sort((a,b)=>a.score-b.score)[0]
+   const best=options.slice().sort((a,b)=>a.score-b.score)[0]
+   const nearest=options.sort((a,b)=>Number(b.similar)-Number(a.similar)||a.nearScore-b.nearScore)[0]
+   return {best,nearest}
  })
- const card=({i,q,day,row,cost,unknown,fallback})=>{
+ const card=({i,q,day,row,cost,unknown,fallback,similar,localGap})=>{
   const delta=cost-start.cost,change=day.facts[1]-prior.facts[1]
   const value=fallback||start.fallback?'original store estimate':unknown||start.unknown?'incomplete price':delta<0?'save '+money(-delta):delta===0?'same cost':'add '+money(delta)
-  return `<button data-do="pick:${j}:${i}:${q}" class="alternative">${photo(i)}<span><b>${row.m.n}</b>
-   <small>${sourceOf(row)} · ${portion(q)} · ${row.incomplete?'partial ':''}${money(row.cost)}</small>
-   <small>${Math.round(row.facts[0])} kcal · ${Math.round(row.facts[1])} g protein</small>
+  return `<button data-do="pick:${j}:${i}:${q}" class="alternative">${photo(i)}<span>${similar?'<small class="pp-near">Similar nutrition &amp; price</small>':''}<b>${row.m.n}</b>
+   <small>${sourceOf(row)} · ${portion(q)} · ${row.incomplete?'partial ':''}${money(row.cost)}${localGap?' · includes an estimated ingredient price':''}</small>
+   <small>${Math.round(row.facts[0])} kcal · ${Math.round(row.facts[1])} g protein · ${Math.round(row.facts[2])} g carbs · ${Math.round(row.facts[3])} g fat</small>
    <small>Day · ${day.facts[0]} kcal · ${day.facts[1]} g protein${change?' ('+(change>0?'+':'')+change+' g)':''}</small>
    <small class="${cost>cap?'red':'green'}">${weekly?'Week':'Day'} ${money(cost)} · ${value}${cost>cap?' · over budget':''}</small></span>${ic('next')}</button>`
  }
  modal('Swap '+label.toLowerCase(),`<div class="swap-picker">
   <div class="current-dish">${photo(original.i)}<div><small>Current ${label.toLowerCase()}</small><b>${original.m.n}</b>
-   <small>${Math.round(original.facts[0])} kcal · ${Math.round(original.facts[1])} g protein</small></div></div>
-  <p>Your other meals stay the same. Each dish shows its best serving for your targets. Compare ${weekly?'the full week’s checkout':p.basis==='cart'?'daily checkout':'daily portion costs'} against ${money(cap)}.</p>
+   <small>${Math.round(original.facts[0])} kcal · ${Math.round(original.facts[1])} g protein · ${Math.round(original.facts[2])} g carbs · ${Math.round(original.facts[3])} g fat · ${original.incomplete?'partial ':''}${money(original.cost)}</small></div></div>
+   <p>Your other meals stay put. Best fit balances daily targets, similar portions and your ${weekly?'weekly checkout':p.basis==='cart'?'daily checkout':'portion budget'} of ${money(cap)}.</p>
+   <div class="pp-switch"><button type="button" data-sort="fit" aria-pressed="true">Best fit</button><button type="button" data-sort="near" aria-pressed="false">Similar price &amp; macros</button></div>
+   <details id="swap-guide" hidden><summary>How close is a match?</summary><small>Close matches fit your budget and stay within 15% for calories, 20% for protein and portion price, and 25% for carbs and fat. For small amounts, the minimum tolerances are 38 kcal, 4 g protein, 50¢, 6 g carbs and 2.5 g fat. Next closest options follow.</small></details>
   <div class="swap-filters"><label>Find a dish<input type="search" id="swap-search" placeholder="Food or ingredient" autocomplete="off"></label>
-  ${select('swapOrder','Sort by',[['fit','Best fit'],['cost','Lowest cost'],['protein','Most protein'],['time','Quickest prep']],'fit')}</div>
+  ${select('swapOrder','Sort by',[['fit','Best fit'],['near','Similar price & macros'],['cost','Lowest cost'],['protein','Most protein'],['time','Quickest prep']],'fit')}</div>
   ${check('swapCap','yes','Only fully priced options within budget',false)}
   <div id="swap-count" role="status"></div><div id="swap-choices"></div>
   ${btn('prefs','Change preferences','textbtn')}</div>`)
@@ -649,15 +700,18 @@ function swap(j){
  function filter(){
   const words=$('#swap-search').value.toLowerCase().trim().split(/\s+/)
   const sort=$('[name=swapOrder]').value,limit=$('[name=swapCap]').checked
-  const rank=a=>sort==='protein'?-a.row.facts[1]:sort==='time'?a.row.m.mins??Infinity:sort==='cost'?a.unknown?Infinity:a.cost:a.score
-  const list=dishes.filter(a=>{
-   if(limit&&(a.unknown||a.cost>cap))return false
+  const rank=a=>sort==='near'?(a.similar?0:1000)+a.nearScore:sort==='protein'?-a.row.facts[1]:sort==='time'?a.row.m.mins??Infinity:sort==='cost'?a.unknown?Infinity:a.cost:a.score
+   box.querySelectorAll('[data-sort]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.sort===sort)))
+   $('#swap-guide').hidden=sort!=='near'
+   const list=dishes.map(o=>sort==='near'?o.nearest:o.best).filter(a=>{
+   if(limit&&(a.unknown||a.localGap||a.cost>cap))return false
    const text=[a.row.m.n,a.row.m.brand,...Object.keys(a.row.items).map(k=>goods[k][0])].join(' ').toLowerCase()
    return words.every(w=>text.includes(w))
   }).sort((a,b)=>rank(a)-rank(b)||a.score-b.score)
-  $('#swap-count').textContent=list.length?list.length+(list.length===1?' match':' matches')+' · tap to swap':'No matches. Try a different search or adjust the budget filter.'
+  $('#swap-count').textContent=list.length?(sort==='near'?(list.some(a=>a.similar)?list.filter(a=>a.similar).length+' close · ':'Closest available · '):'')+list.length+(list.length===1?' match':' matches')+' · tap to swap':'No matches. Try a different search or adjust the budget filter.'
   $('#swap-choices').innerHTML=list.map(card).join('')
  }
+ box.addEventListener('click',e=>{const b=e.target.closest('[data-sort]');if(b){box.querySelector('[name=swapOrder]').value=b.dataset.sort;filter()}})
  box.addEventListener('input',filter);filter()
 }
 function ingredientSource(g){
@@ -938,7 +992,7 @@ function gear(i){
  const [name,sub,address,,,url,known,note]=gyms[i]
  modal(name+' · '+sub,`<p>${address} ${url&&!url.includes('google.com/maps')&&!url.includes('openstreetmap.org')?ext(url,'Official site'):''}</p>
  <p>${note}</p><p class="fine">${known.length?'Listed by this club: '+known.map(k=>machines[k]).join(', ')+'.':'An empty list means unknown availability.'} Choose only equipment you can use today.</p>
- <form id="gear" data-index="${i}"><div class="checks">${machines.map((n,j)=>check('machine',j,n,gearFor(i).includes(j))).join('')}</div>
+ <form id="gear" data-index="${i}">${kitPicker("machine",gearFor(i))}
  <p class="fine">${cloudPlan()?'Your equipment choices sync with your routine. Your club name stays here.':'Your checkmarks only affect this session and never change public listings.'} Unchecked machines stay out of the routine.</p>${submit('Use this gym')}</form>`)
 }
 const placeName=()=>training.place==='Home'?'At home':gyms[training.gym]?.[0]||'Gym'
@@ -1108,7 +1162,7 @@ document.addEventListener('click',e=>{
   }
   cart();break
  }
- case 'phase':if(PaceWeek.active()){PaceWeek.advance();break}training.phase=1-training.phase;training.done=[];Journal.persist();render();$('.session').scrollIntoView({block:'start'});break
+ case 'phase':if(PaceWeek.active()){PaceWeek.advance();break}if(training.phase)training.visit=((training.visit||0)+1)%cycleSize(training);training.phase=1-training.phase;training.done=[];Journal.persist();render();$('.session').scrollIntoView({block:'start'});break
  case 'lift':workoutAdjust(x);break
  case 'routinePrefs':setupRoutine();break
  case 'again':training.done=[];Journal.persist();render();break
@@ -1151,6 +1205,8 @@ document.addEventListener('input',e=>{
   if(el.name==='basis'){$('#cap-field').hidden=el.value==='cart';form.elements.checkoutCap.disabled=el.value==='cart'}
   if(['cal','protein'].includes(el.name)){
    delete form.dataset.estimate;$('#result').textContent='Your manual targets will be used.'
+   const cal=+form.elements.cal.value,protein=+form.elements.protein.value
+   if($('#prefs-why')){$('#prefs-why').hidden=false;$('#prefs-why').innerHTML=cal&&protein?whyTargets(cal,protein,null):''}
   }else if(el.closest('#calc')||el.name==='goal'){
    if(form.dataset.estimate){form.dataset.estimate='changed';$('#result').textContent='Your inputs changed. Build my day will recalculate both targets.'}
    else $('#result').textContent=''
@@ -1189,17 +1245,19 @@ document.addEventListener('change',e=>{
  if(el.name==='levelTrain'&&el.form.elements.effort)el.form.elements.effort.value=el.value==='Beginner'?'easy':'hard'
  if(el.closest('#routinePrefs,#prefs')&&el.name==='split')updatePhaseOptions(el.form)
  if(el.closest('#lift')&&el.name==='option'){
-  const [name,pose,,cue]=eligible(el.form.dataset.key)[+el.value]
-  $('#dialog .demo').outerHTML=exerciseArt(pose,name,true)
-  $('#liftcue').textContent=cue
+  const [name]=eligible(el.form.dataset.key)[+el.value]
+  $('#dialog #title').textContent=name
+  $('#liftcue').innerHTML=liftGuide(name)
  }
  if(el.closest('#train')){
+  if(el.name==='variation')training.offset=0
   if(!['mins','figure','unit'].includes(el.name))training.swaps={}
   if(el.name==='level'){training.sets={};training.effort=el.value==='Beginner'?'easy':'hard'}
   if(el.name==='figure'||el.name==='unit'){training[el.name]=el.value;Journal.persist();render();$('#train [name='+el.name+']')?.focus();return}
   if(el.name==='split')training.phase=0
-  training[el.name]=['gym','mins','phase'].includes(el.name)?+el.value:el.value
+  training[el.name]=['gym','mins','phase','offset'].includes(el.name)?+el.value:el.value
   if(el.name!==`phase`)PaceWeek.clearChecks();training.done=[];Journal.persist();render();$('#train [name='+el.name+']')?.focus({preventScroll:true})
+  if(['gym','place','kind'].includes(el.name)&&gymStrength(training)&&!gearFor(training.gym)?.some(n=>n>=4))gear(training.gym)
  }
  if(el.dataset.exercise!==undefined){
   const i=+el.dataset.exercise;training.done=el.checked?[...training.done,i]:training.done.filter(x=>x!==i)
@@ -1229,10 +1287,11 @@ document.addEventListener('submit',e=>{
  if(f.id==='order'){placeOrder(i,d);return}
  if(f.id==='routinePrefs'){
   applyRoutine(d)
+  if(gymStrength(training)&&!gearFor(training.gym)?.some(n=>n>=4)){gear(training.gym);return}
   go('Workouts');return
  }
  if(f.id==='lift'){
-  training.sets[f.dataset.key]=+v('sets');training.swaps[f.dataset.key]=+v('option')
+  training.sets[f.dataset.key]=+v('sets');training.swaps[swapKey(f.dataset.key,training)]=+v('option')
   training.done=training.done.filter(i=>routine()[i]?.k!==f.dataset.key);Journal.persist();update('Routine updated');return
  }
  if(f.id==='prefs'){
@@ -1265,6 +1324,7 @@ document.addEventListener('submit',e=>{
   if(f.dataset.coach&&v('place'))applyRoutine(d)
   if(wk&&f.dataset.coach){wk.phases=PaceWeek.schedule(+f.dataset.sessions,training.phase,training.split);wk.checks={}}
   else if(v('sex')&&f.dataset.estimate==='applied'){training.figure=v('sex')==='F'?'Female':'Male';Journal.persist()}
+  if(f.dataset.estimate==='applied')lastEstimate=f.ppEstimate
   p=next;plan=a;if(wk){setShoppingSource();syncPurchases();PaceWeek.install(wk);Journal.persist()}rebuild();if(view!=='Meals')go('Meals');return
  }
  if(f.id==='loc'){if(matches.length===1)setArea(-1,matches[0]);return}
@@ -1278,9 +1338,11 @@ document.addEventListener('submit',e=>{
   plan[+v('slot')]=[a,1];variants=[];if(cloudPlan())persist();go('Meals');toast(cloudPlan()?'Added to your plan':'Added for this session');return
  }
  if(f.id==='gear'){
+  if(!d.getAll('machine').length&&training.kind!=='Calisthenics'){toast('Choose equipment first, or choose Calisthenics for bodyweight training.');return}
   training.place='Gym';training.swaps={};training.gear[i]=d.getAll('machine').map(Number);training.gym=i;training.done=[]
   if(training.gear[i].length&&training.gear[i].every(n=>n<4))training.kind='Aerobic'
-  go('Workouts');return
+  else if(training.kind==='Aerobic'&&training.gear[i].every(n=>n>=4))training.kind='Strength'
+  PaceWeek.clearChecks();Journal.persist();go('Workouts');return
  }
  if(f.id==='cart'){p=quote();groceryEdits();setShoppingSource()}
  if(f.id==='price')p.prices[PP.priceKey(i,p)]=Math.round(+v('cost')*100)
@@ -1289,6 +1351,7 @@ document.addEventListener('submit',e=>{
 })
 function resume(fromCloud){
  try{
+  lastEstimate=null
   const file=fromCloud||JSON.parse(localStorage.getItem(key))
   if(![2,3,4,5].includes(file?.version))return
   const pref=file.p
@@ -1306,6 +1369,11 @@ function resume(fromCloud){
   if(!Array.isArray(p.skips)||!p.skips.every(k=>Object.hasOwn(foodTags,k)))throw Error()
   listLocation()
   if(!favorites().includes(p.favorite))p.favorite='Any'
+  // Legacy guest plans stored restaurant IDs immediately after the built-in recipes.
+  if(!fromCloud&&file.version===5&&!file.recipeBase){
+   const oldBase=PP.previousMealCount+6,shift=coreCount-oldBase
+   for(const rows of [file.plan,...(file.week?.days||[])])for(const row of rows)if(Number.isInteger(row[0])&&row[0]>=oldBase)row[0]+=shift
+  }
   if(fromCloud)PaceAccount.restoreMenu(file)
   if(p.groceryStore&&!selectedMarket()){
    if(!fromCloud)throw Error()

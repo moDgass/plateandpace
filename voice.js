@@ -288,6 +288,25 @@ globalThis.PaceVoice=(()=>{
   }catch{if(current(c))preview(c,'Couldn’t transcribe this clip. Check your connection and try again.')}
   finally{clearTimeout(timer);c.request=null}
  }
+ let approved=''
+ function ask(box){
+  const input=box.querySelector('textarea')
+  if(!input||input.disabled||input.readOnly)return
+  const scope=localMode(input)?'offline':'cloud'
+  if(scope===approved)return start(box)
+  const pop=document.createElement('dialog')
+  pop.className='pp-popup';pop.setAttribute('aria-labelledby','voice-grant')
+  pop.innerHTML='<span class="voice-badge">'+glyph+'</span><h2 id="voice-grant">Use your microphone?</h2><p>Your browser may ask for access. Recording starts after you allow it. Speech recognition can mishear names and numbers. Check your transcript and correct any mistakes before sending.</p><p>'+(scope==='offline'?'Only installed on-device speech recognition will be used.':'Choose Transcribe to send an English recording of up to 45 seconds to Cloudflare for transcription. Keep sensitive information out of recordings. You can cancel or redo a clip.')+'</p><div class="pp-actions"><button type="button" class="btn" data-grant="no">Keep typing</button><button type="button" class="btn dark" data-grant="yes">Yes, use microphone</button></div>'
+  document.body.append(pop)
+  pop.onclose=()=>pop.remove()
+  pop.onclick=e=>{
+   const choice=e.target.closest('[data-grant]')?.dataset.grant
+   if(!choice)return
+   pop.close()
+   if(choice==='yes'&&box.isConnected&&dialog.open){approved=scope;start(box)}
+  }
+  pop.showModal()
+ }
  function start(box){
   const input=box.querySelector('textarea')
   if(input.disabled||input.readOnly)return
@@ -308,7 +327,7 @@ globalThis.PaceVoice=(()=>{
   if(!b||b.disabled)return
   e.preventDefault()
   const action=b.dataset.voice,c=active
-  if(action==='new')return start(b.closest('.compose'))
+  if(action==='new')return ask(b.closest('.compose'))
   if(!c||!current(c)||!c.panel.contains(b))return
   if(action==='cancel')cancel(c)
   if(action==='again')start(c.box)

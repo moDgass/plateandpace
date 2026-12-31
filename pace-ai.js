@@ -68,7 +68,10 @@ const PaceAI=(()=>{
     }else if(!improves(base,day,x,e.prefer))continue
     const cost=old.week?overall.checkout:day.used
     const [cal,pr]=day.facts
-    const rank=(unpriced(day,x)?18:0)+(cost>limit?10+3*(cost-limit)/limit:0)+
+    const [current,swap]=[base.rows[j],day.rows[j]]
+    const distance=swap.facts.reduce((s,v,k)=>s+Math.abs(v-current.facts[k])/Math.max([250,20,24,10][k],current.facts[k])*[.48,.4,.12,.12][k],0)
+    const compare=distance+.25*Math.abs(swap.cost-current.cost)/Math.max(250,current.cost)
+    const rank=(e.prefer ? .065 : .52)*compare+(unpriced(day,x)?18:0)+(cost>limit?10+3*(cost-limit)/limit:0)+
      1.65*Math.abs(cal-x.cal)/x.cal+Math.abs(pr-x.protein)*(pr<x.protein?2:.19)/x.protein+
      (e.prefer==='cheaper'?cost/limit*.25:0)+(e.prefer==='protein'?-Math.min(pr/x.protein,1.4)*.14:0)
     if(rank<score){score=rank;best=list}
@@ -146,14 +149,14 @@ const PaceAI=(()=>{
    if(!e.sets||e.replacement){
     const options=eligible(m.k,t),next=options.findIndex(([name])=>name!==m.name&&(!e.replacement||normalize(name)===normalize(e.replacement)))
     if(next===-1)fail('I can’t make that swap with this equipment. '+(options.length>1?'Other options include '+options.filter(o=>o[0]!==m.name).map(o=>o[0]).join(', ')+'.':'Try another movement.'))
-    t.swaps[m.k]=next
+    t.swaps[swapKey(m.k,t)]=next
    }
    if(e.sets)t.sets[m.k]=e.sets
   }
   if(eq(t,a))return old
   const list=routine(t),sets={}
   for(const m of list.filter(m=>m.k))if((sets[m.group]=(sets[m.group]||0)+m.sets)>4)fail('That would put this muscle group over four sets. Choose fewer sets.')
-  if(t.kind!=='Aerobic'&&!list.some(m=>m.k))fail('I couldn’t build that session with the available equipment. Try full body or update your equipment.')
+  if(t.kind!=='Aerobic'&&!list.some(m=>m.k))fail(gymStrength(t)?'Select your gym and confirm its machines in Workouts → Find a gym, then try this split again.':'I couldn’t build that session with the available equipment. Try full body or update your equipment.')
   t.done=a.done.filter(i=>eq(list[i],routine(a)[i]))
   return {...old,train:t}
  }
@@ -178,7 +181,7 @@ const PaceAI=(()=>{
     week.checks=eq(base.train,t)&&e.sessions==null?{...base.week.checks}:{}
    }
    if(!regenerate||e.meal||e.withFood||e.withoutFood||e.prefer||e.mealDiet)week.days[i]=next.rows
-   if(week.phases[i]!=null)t.phase=week.phases[i]
+   if(week.phases[i]!=null)Object.assign(t,PaceWeek.session(week,t,i))
    t.done=week.checks[i]?.slice()||[]
    if(!PaceWeek.checkTraining(week,t))fail('That equipment doesn’t support both sessions. Try a different split.')
    next.rows=week.days[i];next.week=week
@@ -589,6 +592,12 @@ const PaceAI=(()=>{
   if(/[\w.+-]+@[\w.-]+\.[a-z]{2,}|\b\d{1,5}\s+[a-z ]{2,35}\s(street|avenue|boulevard|drive|road|lane)\b/i.test(message)){
    status('Remove contact details or street addresses before sending. Use Nearby for location.')
    return
+  }
+  // Route personal setup details through the local parser and a confirmation first.
+  const bio=/\b\d{2,3}(?:\.\d+)?\s*(?:lbs?|pounds?|kg|kilograms?|cm|inches|years? old)\b|\b[3-8]\s*(?:ft\b|foot|feet|'|′)\s*\d?/i.test(message)
+  const intake=/\b(?:per month|monthly budget|a month|planet fitness|anytime fitness|gym|gyms)\b/i.test(message)&&/\b(?:i train|my (?:gym|weekly|monthly|budget)|my plan|workouts|lift|build|plan my|live in|i spend)\b/i.test(message)
+  if((bio||intake&&(!gearFor(training.gym)?.some(i=>i>=4)||/month/i.test(message)))&&!c.draft&&!/^(what|why|how|when|which|show|can i|do i)\b/i.test(message)){
+   stop();PaceSetup.fromMessage(message);return
   }
   if(!PaceStores.asks(message)&&!PaceRules.costQuestion(message)&&quick(message,c)){input.value='';return}
   if(PaceStores.asks(message)){
