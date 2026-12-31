@@ -184,8 +184,8 @@ const PaceCoach=(()=>{
    <h3>${q}</h3></div>
    ${step==='basis'?'<p class="fine">Use a quarter of a $4 bag? That’s $1 of food eaten. At checkout you still pay $4 for the bag.</p>':''}
    <div class="choices">${opts.map((x,i)=>d.only&&x==='No workouts'?'':chatBtn('reply:'+i,x)).join('')}${step==='area'?chatBtn('gps','Use location once'):''}</div>
-   <form id="coach-send"><label for="say" class="fine">Type a reply or add more details</label>
-   <div class="compose"><textarea id="say" rows="2" maxlength="600" autocomplete="off" placeholder="${example}"></textarea><button type="submit" aria-label="Send message">${ic('next',22)}</button></div></form>
+   <form id="coach-send"><label for="say" class="fine">Type or dictate your reply</label>
+   <div class="compose"><textarea id="say" rows="2" autocomplete="off" placeholder="${example}"></textarea>${globalThis.PaceVoice?.mic()||''}<button type="submit" aria-label="Send message">${ic('next',22)}</button></div></form>
    <p class="fine" id="chatstatus" role="status"></p>
    <div class="between guide-actions">${chatBtn('skip','Skip question','textbtn')}${step==='choose'?'':chatBtn('review','Review choices','btn dark')}</div>
    <p class="fine">Guided setup runs on this device. Messages aren’t saved. Use a city or ZIP, never a street address. ${d.caution?'Verify allergies with the food provider.':''}</p>

@@ -4,6 +4,12 @@
 
 Pace AI builds a week of meals, workouts and groceries around your food budget, nutrition goals, nearby stores and schedule.
 
+## Voice messages and longer requests
+
+Tap the microphone in Pace AI or setup. Speak for up to 45 seconds in English. **Transcribe** stops the recording and sends the clip to Cloudflare Workers AI to turn it into an editable draft. Choose **Stop** to play it back or redo it first. Cancel with the × button. Add another clip to continue a longer thought, or **Undo** to restore what you had typed. Check the budget, dates and targets before choosing **Send to AI**.
+
+The app keeps the clip in memory and never writes it to your account. Keep private information out of recordings. The microphone requires website permission. Device-only mode and guided chat use installed on-device speech where supported and never upload recordings. On unsupported devices, use offline keyboard dictation or type. Text messages have no app word count or 600-character cutoff. The service still has a 1 MiB total request safeguard, AI context and free usage limits. No billing upgrade is required.
+
 ## Google accounts and cross-device sync
 
 Open [Account](https://plateandpace.pages.dev/#account) in a regular browser. Choose **Sign in with Google**. On the first device, build a plan and choose **Save this plan & sync**. On another device, sign in with the same Google account and choose **Open saved plan**. Check for **Synced** before closing the tab. **Sync now** checks for changes from another device. Two different versions trigger a choice before either is replaced.

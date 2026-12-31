@@ -534,9 +534,9 @@ const PaceAI=(()=>{
    <form id="pace-send">
     <p id="pace-state" role="status"></p>
     <details id="pace-sharing"><summary>What goes to Cloudflare Workers AI?</summary>
-     <p>Sending shares your message, up to two recent exchanges and the summary below. Leave out personal and medical details. Closing clears this chat. AI can make mistakes. Check any changes.</p>
+     <p>Transcribe sends voice audio to Cloudflare for speech recognition. You can review the words before sending. Sending shares your message, up to two brief recent excerpts and the summary below. Leave out personal and medical details. Closing clears this chat. AI can make mistakes. Check any changes.</p>
      <pre></pre></details>
-    <div class="compose"><textarea id="pace-input" maxlength="600" rows="2" autocomplete="off" aria-label="Message Pace AI" placeholder="Ask Pace about your plan…" required></textarea><button type="submit">Send to AI ${ic('next',16)}</button></div>
+    <div class="compose"><textarea id="pace-input" rows="2" autocomplete="off" aria-label="Message Pace AI" placeholder="Ask Pace about your plan…" required></textarea>${globalThis.PaceVoice?.mic()||''}<button type="submit">Send to AI ${ic('next',16)}</button></div>
     <div class="chat-mode"><small id="pace-disclose"></small><label class="check"><input type="checkbox" data-pace="mode">Device only</label></div>
    </form>
   </div>`)
@@ -567,7 +567,9 @@ const PaceAI=(()=>{
   const box=$('#pace-thread')
   if(!box)return
   const last=$('#pace-messages .mine:last-of-type')||Array.from(box.querySelectorAll('.mine')).at(-1)
-  box.scrollTop=last?last.getBoundingClientRect().top-box.getBoundingClientRect().top+box.scrollTop-12:box.scrollHeight
+  // Keep the reply visible even after a long typed or dictated message.
+  const anchor=last&&last.offsetHeight>box.clientHeight*.5?last.nextElementSibling:last
+  box.scrollTop=anchor?anchor.getBoundingClientRect().top-box.getBoundingClientRect().top+box.scrollTop-12:box.scrollHeight
  }
  function status(line){$('#pace-state').textContent=line}
  function checkState(){
@@ -637,8 +639,8 @@ const PaceAI=(()=>{
   try{
    const {res,body}=await query({message,current:context(state),recent:c.recent,signal:ctrl.signal})
    if(c!==chat||!dialog.open||!input.isConnected)return
-   if(!res.ok||typeof body.reply!=='string'||!body.reply.trim()||body.reply.length>560||!body.edits){
-    const reason=res.status===429?'Pace has reached a free usage or request limit.':res.status===502?'I couldn’t read the AI’s response.':'Pace AI is temporarily unavailable.'
+   if(!res.ok||typeof body.reply!=='string'||!body.reply.trim()||!body.edits){
+    const reason=res.status===413?'The request exceeds the AI service capacity. Your message is still here. Send it in parts.':res.status===429?'Pace has reached a free usage or request limit.':res.status===502?'I couldn’t read the AI’s response.':'Pace AI is temporarily unavailable.'
     throw new Error(reason)
    }
    if(!checkState())return

@@ -109,8 +109,8 @@ const PaceSetup=(()=>{
  }
  function composer(placeholder,primary=false){
   const local=d.local
-  const content=`<div class="setup-say"><div class="compose"><textarea id="setup-say" rows="2" aria-label="Tell Pace about your plan" autocomplete="off" maxlength="600" placeholder="${esc(placeholder)}"></textarea>${action('tell',local?'Use reply':'Send to AI','setup-send')}</div>
-   <div class="setup-share">${note(local?'Uses a phrase guide on this device.':'Send to AI shares this reply and step name with Cloudflare. Leave out private details.') }${PaceAI.available()?action('mode',local?'Use AI':'Stay on device'):''}</div></div>`
+  const content=`<div class="setup-say" data-voice-local="${local}"><div class="compose"><textarea id="setup-say" rows="2" aria-label="Tell Pace about your plan" autocomplete="off" placeholder="${esc(placeholder)}"></textarea>${globalThis.PaceVoice?.mic()||''}${action('tell',local?'Use reply':'Send to AI','setup-send')}</div>
+   <div class="setup-share">${note(local?'Uses a phrase guide on this device.':'Send to AI shares your reply and setup step with Cloudflare. Leave out private details.') }${PaceAI.available()?action('mode',local?'Use AI':'Stay on device'):''}</div></div>`
   return primary?content:'<details class="setup-chat"><summary>'+ic('spark',16)+' Tell Pace in your own words</summary>'+content+'</details>'
  }
  const examples=[
@@ -471,10 +471,11 @@ const PaceSetup=(()=>{
    for(const el of $('#pace-welcome').querySelectorAll('button,input,select,textarea'))el.disabled=true
    try{
     const {body,res}=await PaceAI.query({message,current:'Creating a plan. Setup step: '+steps[h],setup:true,signal:ctrl.signal})
+    if(res.status===413){announce('This request exceeds the AI service capacity. Your message is still here. Send it in parts.');return}
     if(!res.ok||typeof body.reply!=='string'||!body.edits)throw Error()
     edits=PaceRules.reconcile(body.edits,message)
     if(!edits)throw Error()
-    reply=body.reply.slice(0,560)
+    reply=body.reply
    }catch{prefix='AI is unavailable. I used the on-device guide.'}
    finally{
     clearTimeout(timeout)
@@ -534,9 +535,10 @@ const PaceSetup=(()=>{
   if(key==='tell'){tell();return}
   if(key==='mode'){
    d.local=!d.local
+   $('.setup-say').dataset.voiceLocal=String(d.local)
    b.textContent=d.local?'Use AI':'Stay on device'
    $('.setup-send').textContent=d.local?'Use reply':'Send to AI'
-   $('.setup-share p').textContent=d.local?'Uses a phrase guide on this device.':'Send to AI shares this reply and step name with Cloudflare. Leave out private details.'
+   $('.setup-share p').textContent=d.local?'Uses a phrase guide on this device.':'Send to AI shares your reply and setup step with Cloudflare. Leave out private details.'
    return
   }
   if(key==='goal'){

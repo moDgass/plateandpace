@@ -52,9 +52,34 @@ const PaceRules=(()=>{
   const s=message.toLowerCase()
   if(/\b(?:meals only|no workouts?|skip workouts?)\b/.test(s))return 0
   const words='zero one two three four five six seven'.split(' ')
-  const match=s.match(/\b([0-7]|one|two|three|four|five|six|seven)\s+(?:workouts?|sessions?|training days?|gym days?)\b|\b(?:train|work out|lift|gym)\s+(?:for )?([0-7]|one|two|three|four|five|six|seven)\s+(?:days?|times?)\b/)
+  const match=s.match(/\b([0-7]|one|two|three|four|five|six|seven)\s+(?:(?:at[ -]home|home|gym) )?(?:workouts?|sessions?|training days?|gym days?)\b|\b(?:train|work out|lift|gym)\s+(?:for )?([0-7]|one|two|three|four|five|six|seven)\s+(?:days?|times?)\b/)
   const n=match?.[1]||match?.[2]
   if(n)return Number.isInteger(Number(n))?Number(n):words.indexOf(n)
+ }
+ function pinPlan(edits,s){
+  const sessions=frequency(s)
+  if(sessions!=null){
+   edits.sessions=sessions
+   if(sessions>0&&!/\b(?:or|without|skip|avoid|except)\b/.test(s)){
+    if(/\bhome (?:workouts?|sessions?)\b/.test(s)&&!/\bgym\b/.test(s))edits.place='Home'
+    if(/\bgym (?:workouts?|sessions?)\b/.test(s)&&!/\bhome\b/.test(s))edits.place='Gym'
+   }
+  }
+  if(/\b(?:plan (?:my |the |a |this )?week|(?:my |a |the )?(?:full |whole |entire )week(?: of| for| with|$)|weekly (?:meal |workout )?plan|(?:7|seven)[ -]day(?:s)?(?: of| meal| plan| workout))\b/.test(s))edits.period='week'
+  const money=Array.from(s.matchAll(/(?:\$\s*|\b(?:spend|budget (?:of|to|is))\s*)(\d+(?:\.\d{1,2})?)\s*(?:dollars?|bucks?|usd)?\s*(?:(?:a|per|each|\/)\s*)?(week(?:ly)?|day|daily|wk)\b/g))
+  if(edits.period==='week'&&!money.length){
+   const amounts=[...s.matchAll(/\$\s*(\d+(?:\.\d{1,2})?)\b/g)]
+   if(amounts.length===1&&!/\b(?:daily budget|per day)\b/.test(s)){
+    delete edits.daily
+    edits.weekly=Number(amounts[0][1])
+   }
+  }
+  const other=s.match(/\b(weekly|daily) (?:food |grocery )?budget\s*(?:(?:is|to|of|at)\s*)?\$?\s*(\d+(?:\.\d{1,2})?)\b/)
+  if(money.length===1||!money.length&&other){
+   const period=money[0]?.[2]||other[1],amount=Number(money[0]?.[1]||other[2])
+   delete edits.daily;delete edits.weekly
+   edits[/^w/.test(period)?'weekly':'daily']=amount
+  }
  }
  function reconcile(raw,message){
   if(costQuestion(message))return {}
@@ -70,25 +95,14 @@ const PaceRules=(()=>{
   if(edits.diet&&edits.meal&&edits.meal!=='day'&&!/my diet|all meals|every meal|i(?: am|'m) (?:a )?/.test(s)){
    edits.mealDiet=edits.diet;delete edits.diet
   }
-  // Leave comparisons, questions and relative changes to the model.
-  if(!/^(what|why|is|how|do|would|could i|can i)\b|\b(if|instead of|from|not|increase by|decrease by|more per|less per)\b/.test(s)){
-   const sessions=frequency(s)
-   if(sessions!=null)edits.sessions=sessions
-   if(/\b(?:plan (?:my |the |a |this )?week|(?:my |a |the )?(?:full |whole |entire )week(?: of| for| with|$)|weekly (?:meal |workout )?plan|(?:7|seven)[ -]day(?:s)?(?: of| meal| plan| workout))\b/.test(s))edits.period='week'
-   const money=Array.from(s.matchAll(/(?:\$\s*|\b(?:spend|budget (?:of|to|is))\s*)(\d+(?:\.\d{1,2})?)\s*(?:dollars?|bucks?|usd)?\s*(?:(?:a|per|each|\/)\s*)?(week(?:ly)?|day|daily|wk)\b/g))
-   if(edits.period==='week'&&!money.length){
-    const amounts=[...s.matchAll(/\$\s*(\d+(?:\.\d{1,2})?)\b/g)]
-    if(amounts.length===1&&!/\b(?:daily budget|per day)\b/.test(s)){
-     delete edits.daily
-     edits.weekly=Number(amounts[0][1])
-    }
-   }
-   const other=s.match(/\b(weekly|daily) (?:food |grocery )?budget\s*(?:(?:is|to|of|at)\s*)?\$?\s*(\d+(?:\.\d{1,2})?)\b/)
-   if(money.length===1||!money.length&&other){
-    const period=money[0]?.[2]||other[1],amount=Number(money[0]?.[1]||other[2])
-    delete edits.daily;delete edits.weekly
-    edits[/^w/.test(period)?'weekly':'daily']=amount
-   }
+  // A separate final command can follow a comparison or a negation in the backstory.
+  const uncertain=/^(what|why|is|how|do|would|could i|can i)\b|\b(if|instead of|from|not|never|don't|wouldn't|can't|increase by|decrease by|more per|less per)\b/
+  if(uncertain.test(s)){
+   const end=s.slice(Math.max(s.lastIndexOf('. '),s.lastIndexOf('! '),s.lastIndexOf('? '),s.lastIndexOf('\n'))+1).trim()
+   if(end!==s&&/^(?:please )?(set|change|update|plan|schedule|make|build)\b/.test(end)&&
+    !uncertain.test(end)&&!/\?|\b(or|without|except|avoid|skip|unless)\b/.test(end))pinPlan(edits,end)
+  }else{
+   pinPlan(edits,s)
    if(Object.keys(edits).length){
     const targets=/\b(?:targets?|goals?|aim(?:ing)? for|shooting for|i want|i need|set|hit)\b/.test(s)&&!edits.meal
     const cal=s.match(/\b(\d{3,5})\s*(?:kcal|cal(?:orie)?s?)\b/),protein=s.match(/\b(\d{1,3})\s*(?:grams?|g)\s*(?:of )?protein\b/)
