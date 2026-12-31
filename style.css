@@ -1937,3 +1937,16 @@ dialog .pp-form li+li{margin-top:10px}
  .pp-player [data-motion=loop]{min-width:73px}
  .pp-pair{width:94px}
 }
+
+.pp-art canvas.pp-model,.focus-figure canvas.pp-model{background:#fff}
+.pp-art .pp-player,.focus-figure .pp-player{border-top:1px solid #e9efeb}
+.pp-player button[data-swap-side]{display:inline-flex;align-items:center;justify-content:center}
+dialog .pp-muscles:has(+.pp-meta+.pp-art){margin-bottom:0}
+dialog .pp-muscles+.pp-meta:has(+.pp-art){margin-block:0;font-size:13px}
+@media(max-width:620px){
+ .pp-player .motion-controls:has([data-swap-side]){display:grid;grid-template-columns:1fr 1.12fr 1fr;padding-inline:9px}
+ .pp-player .motion-controls:has([data-swap-side]) button{min-width:0}
+ .pp-player .motion-controls [data-swap-side]{grid-column:1/-1}
+ .pp-art .pp-playbar button{min-height:41px}
+ .pp-art canvas.pp-model{width:min(100%,52dvh)}
+}
