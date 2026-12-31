@@ -207,7 +207,7 @@ function hasFood(m,k){
 }
 function valid(i,p){
  const m=meals[i]
- return !!m&&(!m.preference||p.likes?.includes(m.preference))&&!m.manualOnly&&!(p.skips||[]).some(k=>hasFood(m,k))&&dietOK(m,p)&&!m.avoid.some(k=>p.avoid.includes(k))&&!(m.brand&&(p.style==='home'||!branch(i,p.area)))&&
+ return !!m&&(!p.cookLimit||m.brand||m.mins<=p.cookLimit)&&(!m.preference||p.likes?.includes(m.preference))&&!m.manualOnly&&!(p.skips||[]).some(k=>hasFood(m,k))&&dietOK(m,p)&&!m.avoid.some(k=>p.avoid.includes(k))&&!(m.brand&&(p.style==='home'||!branch(i,p.area)))&&
   !(m.custom||m.unchecked&&(p.avoid.length||dietOf(p)!=='any'))
 }
 // Pack changes only affect purchase quantity and cost. A recipe substitution

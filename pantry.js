@@ -139,6 +139,6 @@ function appendFood(item){
 }
 function extraList(){
  return '<div class="between section-title"><h2>Snacks & drinks</h2>'+btn('market','＋ Find an item','textbtn')+'</div>'+
- (PaceWeek.extras().length?PP.extras.map((r,j)=>(r.weekDay??0)!==PaceWeek.index()?'':'<div class="panel extra"><div class="between"><b>'+r.n+'</b><b>'+(r.cost===null?'Unpriced':money(r.cost))+'</b></div><p class="fine">'+r.where+' · '+Math.round(r.facts[0])+' kcal · '+Math.round(r.facts[1])+' g protein<br>'+r.note+'</p><div class="links">'+(r.source?ext(r.source,'Price'):'')+(r.link?ext(r.link,'Nutrition'):'')+btn('remove:'+j,'Remove','textbtn')+'</div></div>').join(''):'<button class="findbar" data-do="market">'+ic('bag',20)+'Search brands, snacks or a UPC'+ic('next',16)+'</button>')
+ (PaceWeek.extras().length?PP.extras.map((r,j)=>(r.weekDay??0)!==PaceWeek.index()?'':'<div class="panel extra"><div class="between"><b>'+r.n+'</b><b>'+(r.cost===null?'Unpriced':money(r.cost))+'</b></div><p class="fine">'+r.where+' · '+Math.round(r.facts[0])+' kcal · '+Math.round(r.facts[1])+' g protein<br>'+r.note+'</p><div class="links">'+(r.source?ext(r.source,'Price'):'')+(r.link?ext(r.link,'Nutrition'):'')+MealProgress.control(r,j,true)+btn('remove:'+j,'Remove','textbtn')+'</div></div>').join(''):'<button class="findbar" data-do="market">'+ic('bag',20)+'Search brands, snacks or a UPC'+ic('next',16)+'</button>')
 }
 

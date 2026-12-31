@@ -209,6 +209,12 @@ const PaceStores=(()=>{
   if(!a.matched)return `<div class="sp-empty">${summary(a)}${wide?'':btn('compare','Compare stores','textbtn')}</div>`
   const cost=a.complete?(a.other||a.extraMissing?money(a.total)+' groceries · '+weekly(a):weekly(a)+' · '+branchNames(a)):money(a.total)+' subtotal · missing prices excluded'
   const subtitle=a.max!==0&&a.drive?(a.saving>0?money(a.saving)+' off the cheapest one-store grocery list. ':'')+'Travel is separate from your food budget.':a.single?(a.saving>0?'Compared with '+money(a.single.total)+' at '+name(a.single.r)+' for all groceries.':name(a.single.r)+' covers the entire list.'):(a.complete?reference(a):'A complete comparison needs more prices.')
+  if(place==='board')return `<section class="sp-strip sp-quick" aria-label="Grocery savings">
+   <div><h3>${ic('spark',17)}${a.saving>0?'Save '+money(a.saving)+' on groceries at '+stops(a):savingText(a)}</h3>
+    ${a.selected&&!chosen?'<p>Incomplete prices. Using your original store.</p>':''}
+    ${PaceDrive.hint(a.drive)}</div>
+    ${btn('splitStores',(chosen?'Your stores':'Store plan')+ic('next',15),'textbtn')}
+   </section>`
   return `<section class="sp-strip ${wide?'sp-wide':''}" aria-label="Grocery savings">
    <div><span class="sp-eyebrow">${ic('spark',15)}Pace AI · ${chosen?'Your store plan':'Shopping options'}</span>
     <h3>${savingText(a)}${a.saving>0&&a.max===0?' on groceries at '+stops(a):''}</h3>
@@ -299,6 +305,9 @@ const PaceStores=(()=>{
    ${btn('cart','Edit groceries & pantry','btn wide')}
   </div>`)
   if(!mode)PaceDrive.schedule()
+  if(mode)checklistTools($('.sp-dialog'),a.groups.flatMap(({r,lines})=>lines.map(g=>({
+   store:r.name,name:grocery(g.k),pack:g.name&&g.name!==grocery(g.k)?g.name:'',qty:g.qty,cost:g.subtotal
+  }))))
   if(mode)$('.sp-dialog').addEventListener('change',e=>{
    const el=e.target
    if(el.dataset.pickStore==null)return

@@ -113,20 +113,30 @@ const PaceSetup=(()=>{
    <div class="setup-share">${note(local?'Uses a phrase guide on this device.':'Send to AI shares this reply and step name with Cloudflare. Leave out private details.') }${PaceAI.available()?action('mode',local?'Use AI':'Stay on device'):''}</div></div>`
   return primary?content:'<details class="setup-chat"><summary>'+ic('spark',16)+' Tell Pace in your own words</summary>'+content+'</details>'
  }
+ const examples=[
+  ['High protein','I want to build muscle. I have $100 per week, meals at home and 3 workouts at the gym.'],
+  ['Busy week','I want to maintain weight. I have $80 per week and 20 minutes for workouts at home.'],
+  ['Vegetarian','I want to maintain weight, eat vegetarian meals at home and spend $90 per week.']
+ ]
  function startScreen(){
-  return `<div class="setup-hero"><div class="setup-art" aria-hidden="true">${photo(43)}<span>${ic('Workouts',25)}</span></div>
-   <span class="eyebrow">Meals &amp; workouts</span><h3>Hi, I’m Pace.</h3>
-   <p>What’s your main goal? I’ll help you build seven days of meals, workouts and a grocery list around your budget and nearby stores.</p></div>
-   <div class="goal-grid">${Object.entries(goals).map(([k,[title,icon,desc]])=>action('goal:'+k,ic(icon,22)+'<span>'+title+'<small>'+desc+'</small></span>','setup-goal'+(d.p.goal===k&&(d.seen.has('goal')||p.custom)?' selected':''))).join('')}</div>
-   <div class="setup-or">Or tell me about your week</div>
-   ${composer('Build muscle, $140/week, 30 min at home…',true)}`
+  return `<div class="pace-poster">
+    <div class="pace-brand">Plate <span>&amp;</span> Pace</div>
+    <div class="poster-copy"><b>Let’s plan <em>your week.</em></b>
+    <p>Meals, groceries and workouts built around your schedule and budget.</p></div>
+    <div class="poster-food" aria-hidden="true">${photo(4)}${photo(1)}<i>${ic('Workouts',29)}</i><i>${ic('spark',28)}</i></div>
+   </div>
+   <div class="first-question"><h3>What’s your main goal?</h3><p>Pick a starting point or describe your week below.</p></div>
+   <div class="goal-grid">${Object.entries(goals).map(([k,[title,icon,desc]])=>action('goal:'+k,'<i>'+ic(icon,21)+'</i><span>'+title+'<small>'+desc+'</small></span>','setup-goal'+(d.p.goal===k&&(d.seen.has('goal')||p.custom)?' selected':''))).join('')}</div>
+   <div class="first-examples"><span>Try</span>${examples.map(([name],i)=>action('example:'+i,name,'starter-prompt')).join('')}</div>
+   ${composer('I have $100 a week and train at home…',true)}`
  }
  function returning(){
-  const t=totals(plan,p)
+  const t=totals(plan,p),today=PaceWeek.todayIndex()
   return intro('spark','Welcome back.','You can keep going, ask me for a change, or walk through setup again.')+
    (saved?'<div class="setup-saved">'+ic('Meals',23)+'<div><b>'+(PaceWeek.active()?PaceWeek.all().length+' meals · '+money(PaceWeek.budget(p))+'/week':plan.length+' meals · '+money(p.budget)+'/day')+'</b><small>'+esc(spot?.label||'Area not set')+' · '+t.facts[0]+' kcal · '+t.facts[1]+' g protein</small></div></div>':'')+
    (Journal.active()?'<div class="setup-saved">'+ic('Workouts',23)+'<div><b>'+esc(PaceWeek.workoutName())+'</b><small>'+training.level+' · '+trainingTime(training)+'</small></div></div>':'')+
-   action('resume',saved?'Open my meal plan':'Open my workout','btn dark wide')+
+   (saved&&today>=0&&today!==PaceWeek.index()?action('today','Open today’s plan','btn dark wide'):'')+
+   action('resume',saved?(PaceWeek.active()?'Continue · '+PaceWeek.title():'Open my meal plan'):'Open my workout',saved&&today>=0&&today!==PaceWeek.index()?'btn wide':'btn dark wide')+
    (saved&&Journal.active()?action('workout','Open my workout','btn wide'):'')+
    action('chat',ic('spark',17)+' Ask Pace about my plan','btn coach-cta wide')+action('restart','Review my setup','textbtn')
  }
@@ -155,7 +165,7 @@ const PaceSetup=(()=>{
   return intro('Meals','What do you enjoy eating?','I’ll vary meals through the week, use your preferences to rank meals and keep exclusions in place.')+
    '<div class="split">'+opt('count','Meals per day',[[2,'Lunch + dinner'],[3,'Three meals'],[4,'Three + snack']],x.count)+field('people','Cooking for',x.people,1,20)+'</div>'+
    '<div class="split">'+opt('style','Eating out',[['home','Cook at home'],['mix','One meal out'],['out','Two meals out']],x.style)+select('diet','Diet',Object.entries(PP.diets),x.diet)+'</div>'+
-   (z.brands.length?'<div id="setup-brand">'+select('favorite','Nearby favorite · within 15 mi',[['Any','No preference'],...z.brands.map(v=>[esc(v),esc(v)])],x.favorite)+'</div>':note('There are no supported restaurant meals nearby for this area. I’ll focus on home recipes.'))+
+   cookingControls(x)+(z.brands.length?'<div id="setup-brand">'+select('favorite','Nearby favorite · within 15 mi',[['Any','No preference'],...z.brands.map(v=>[esc(v),esc(v)])],x.favorite)+'</div>':note('There are no supported restaurant meals nearby for this area. I’ll focus on home recipes.'))+
    (d.brands&&!z.brands.includes(d.brands)?notice('That restaurant has no supported meal nearby. Choose another favorite or leave it open.'):'')+
    '<details class="setup-options"><summary>Foods I like or skip</summary><fieldset><legend>Foods to favor</legend><div class="checks">'+selected('likes',Object.entries(foodTags),x.likes)+'</div></fieldset>'+
    '<fieldset><legend>Foods to leave out</legend><div class="checks">'+selected('skips',Object.entries(foodTags),x.skips)+'</div></fieldset></details>'+
@@ -208,7 +218,7 @@ const PaceSetup=(()=>{
    const calendar=PaceWeek.create(x,t,d.workout?d.sessions:0,d.firstDay)
    const week=' · '+money(x.weekBudget)+'/week'
    const labels=[...x.avoid.map(k=>excludes[k]),...x.skips.map(k=>foodTags[k])]
-   const foodInfo=[PP.diets[x.diet],x.people===1?'One person':'Cooking for '+x.people,
+   const foodInfo=[PP.diets[x.diet],x.cookLimit?'Up to '+x.cookLimit+' min per recipe':'',x.rotation==='repeat'?'Repeat favorites':x.rotation==='variety'?'More variety':'',x.people===1?'One person':'Cooking for '+x.people,
     x.likes.length?'Favor '+x.likes.map(k=>foodTags[k]).join(', '):'',
     labels.length?'Skip '+[...new Set(labels)].join(', '):'',x.style!=='home'&&x.favorite!=='Any'?'Prefer '+x.favorite:''].filter(Boolean).join(' · ')
    const locationLabel=d.point?.label||'No area selected'
@@ -329,7 +339,7 @@ const PaceSetup=(()=>{
    d.firstDay=v('firstDay')||d.firstDay;d.amount=amount;d.period=period;x.budget=n;x.basis=v('basis');x.autoRoads=!!v('autoRoads');x.allowTrafficBackup=x.autoRoads
   }
   if(h===3){
-   x.count=+v('count');x.people=+v('people');x.style=v('style');x.diet=v('diet')
+   x.count=+v('count');x.cookLimit=+v('cookLimit');x.rotation=v('rotation');x.people=+v('people');x.style=v('style');x.diet=v('diet')
    x.likes=all('likes');x.skips=all('skips');x.avoid=all('avoid')
    x.favorite=x.style!=='home'&&area().brands.includes(v('favorite'))?v('favorite'):'Any'
   }
@@ -503,12 +513,20 @@ const PaceSetup=(()=>{
   const b=e.target.closest('[data-start]')
   if(!b)return
   const [key,arg,extra]=b.dataset.start.split(':')
+  if(key==='today'&&PaceWeek.todayIndex()>=0){stop();PaceWeek.jump(PaceWeek.todayIndex());go('Meals');return}
   if(key==='meals'||key==='workout'||key==='resume'){
    const page=key==='workout'||key==='resume'&&!saved?'Workouts':'Meals'
    stop();go(page);return
   }
   if(key==='chat'){stop();PaceAI.open();return}
   if(!d||d.request)return
+  if(key==='example'&&examples[arg]&&d.step===0){
+   const input=$('#setup-say')
+   if(input.value.trim()&&!examples.some(([,s])=>input.value===s)&&!confirm('Replace your draft with this example?'))return
+   input.value=examples[arg][1];input.focus()
+   input.setSelectionRange(input.value.length,input.value.length)
+   return
+  }
   if(key==='exit'){stop();dialog.close();return}
   if(key==='restart'){goto(0);return}
   if(key==='tell'){tell();return}

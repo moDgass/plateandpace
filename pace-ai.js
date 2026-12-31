@@ -19,12 +19,13 @@ const PaceAI=(()=>{
  const fail=reason=>{throw new Error(reason)}
  let chat
  function context(s){
-  const {food:x,rows,train:t}=s,day=totals(rows,x)
+  const {food:x,rows,train:t}=s,day=totals(rows,x,PaceWeek.extras(s.week?.index??0))
   const item=(r,i)=>slots(x)[i]+' '+(r.m.custom?'custom meal':r.m.n.slice(0,55))+' ('+Math.round(r.facts[0])+' kcal, '+Math.round(r.facts[1])+'g protein)'
   return [chat.draft?'Draft for review':'Current plan',chat.only?'Focus on training':'Meals and training',
    s.week?'Seven days, '+money(PaceWeek.budget(x))+' weekly budget, '+PaceWeek.frequency(s.week)+' workouts, selected day '+(s.week.index+1):'',
    'Daily '+money(x.budget)+' for '+(x.basis==='cart'?'full checkout':'portions eaten')+', '+styles[x.style]+', '+x.people+' at home, '+dietLabel(x),
    goals[x.goal]+', '+(x.custom&&!x.sampleGoals?'targets ':'sample targets ')+x.cal+' kcal and '+x.protein+'g protein',
+   x.cookLimit?'Home recipes limited to '+x.cookLimit+' minutes':'',
    'Planned '+day.facts[0]+' kcal, '+day.facts[1]+'g protein, '+(s.week?'see weekly checkout':unpriced(day,x)?'incomplete prices':money(day.used)+' estimated'),
    ...day.rows.map(item),[t.place,t.level,t.kind,t.split,routineName(t),trainingTime(t),equipment(t)].join(' · '),
    routine(t).filter(m=>m.k).map(m=>m.name+' '+setName(m,t)).join(', ')].filter(Boolean).join('\n').slice(0,1400)
@@ -49,7 +50,7 @@ const PaceAI=(()=>{
   const j=slots(x).findIndex(n=>n.toLowerCase()===e.meal)
   if(j<0)fail('This plan has no '+e.meal+'. Try changing the meal count first.')
   const original=old.rows[slots(old.food).indexOf(slots(x)[j])]||rows[j]
-  const baseRows=rows.map((r,i)=>i===j?original:r),base=totals(baseRows,x)
+  const baseRows=rows.map((r,i)=>i===j?original:r),base=totals(baseRows,x,PaceWeek.extras(old.week?.index??0))
   const reprice=PaceStores.calculator(x,old.week?.trip)
   const priceWeek=d=>reprice(totals(old.week.days.flatMap((r,n)=>n===old.week.index?d:r),x,PP.extras))
   const prior=old.week?priceWeek(baseRows):base
@@ -60,7 +61,7 @@ const PaceAI=(()=>{
    if(i===original[0]||rows.some(([n],k)=>j!==k&&n===i)||!filterMeal(m,e))continue
    const sizes=m.brand?[1]:e.meal==='snack'?PP.sizes.filter(q=>q<=1):PP.sizes
    for(const q of sizes){
-    const list=rows.map((r,k)=>j===k?[i,q]:r),day=totals(list,x)
+    const list=rows.map((r,k)=>j===k?[i,q]:r),day=totals(list,x,PaceWeek.extras(old.week?.index??0))
     const overall=old.week?priceWeek(list):day
     if(e.prefer==='cheaper'&&old.week){
      if(overall.storeFallback||prior.storeFallback||overall.unpriced||overall.missing||prior.unpriced||prior.missing||overall.checkout>=prior.checkout)continue
@@ -246,9 +247,33 @@ const PaceAI=(()=>{
   const basis=b=>b==='cart'?'Full checkout':'Portions eaten'
   let card=''
   if(s.week){
-   card+=block('Seven-day plan',pair('Weekly budget',money(PaceWeek.budget(x))+' · '+money(Math.round(PaceWeek.budget(x)/7))+'/day average')+
-    pair('Targets',x.cal+' kcal · '+x.protein+' g protein each day')+pair('Training',t.place+' · '+t.level+' · '+trainingTime(t)))
-   card+=PaceWeek.overview(s.week,x,t)
+   const previous=PaceWeek.snapshot()
+   if(previous&&previous.start===s.week.start){
+    const changes=[]
+    s.week.days.forEach((day,i)=>{
+     const when=PaceWeek.date(s.week,i)
+     if(s.week.phases[i]!==previous.phases[i])changes.push(pair(when,PaceWeek.label(previous,training,i)+' → '+PaceWeek.label(s.week,t,i)))
+     day.forEach(([k,q],j)=>{
+      const old=previous.days[i][j]
+      if(old&&!eq(old,[k,q]))changes.push(pair(when+' · '+slots(x)[j],meals[old[0]].n+' × '+old[1]+' → '+meals[k].n+' × '+q))
+     })
+    })
+    if(changes.length&&changes.length<=4&&p.count===x.count)card+=block('What changes',changes.join(''))
+   }
+   const compact=card&&eq(x,p)
+   if(compact){
+    const after=PaceWeek.withPrices(x,()=>PaceWeek.calculate(s.week,x))
+    const prior=PaceWeek.calculate(previous,p)
+    const cost=a=>money(a.total.checkout)+(a.unpriced?'+':'')
+    card+='<div class="pace-delta"><b>Weekly checkout</b><strong>'+cost(prior)+' → '+cost(after)+'</strong></div>'+
+     (after.unpriced||prior.unpriced?'':('<small>'+money(after.cap)+' budget · '+txt(after.note)+'</small>'))
+    if(after.unpriced||prior.unpriced)card+=warn('A price is missing. These estimates are incomplete.')
+    card+='<details class="pace-expand"><summary>Review the full week</summary>'+PaceWeek.overview(s.week,x,t)+'</details>'
+   }else{
+    card+=block('Seven-day plan',pair('Weekly budget',money(PaceWeek.budget(x))+' · '+money(Math.round(PaceWeek.budget(x)/7))+'/day average')+
+     pair('Targets',x.cal+' kcal · '+x.protein+' g protein each day')+pair('Training',t.place+' · '+t.level+' · '+trainingTime(t)))
+    card+=PaceWeek.overview(s.week,x,t)
+   }
    if(x.avoid.length||PP.extras.length||x.skips.length||PP.dietOf(x)!=='any')card+=warn('Check ingredients, labels, extras and cross-contact separately. These filters can’t verify allergy safety.')
    card+='<small>Prices can change. Changes to budget or preferences rebuild the week. Meal swaps affect the selected day. '+(saved&&!spot?.gps&&!PP.extras.length?'Meal saving is on.':'Meal changes stay in this tab.')+'</small>'
   }else if(delta.meals){
@@ -296,25 +321,151 @@ const PaceAI=(()=>{
   const body=await res.json().catch(()=>({}))
   return {res,body}
  }
+ // Answer plan lookups and a small set of unambiguous edits without an
+ // inference call. These turns never enter the model's conversation history.
+ function quickOptions(only){
+  const items=only?[
+   ['Session','What is my workout?'],['Schedule','Show my training schedule'],['Next workout','When is my next workout?']
+  ]:[
+   ['My meals','Show my meals'],['Protein left','How much protein do I have left?'],
+   ['Budget left','How much is left in my budget?'],['Workout','What is my workout?']
+  ]
+  if(PaceWeek.active())items.push(['Week totals','Show my weekly nutrition'])
+  return items
+ }
+ function dateRefs(text,w){
+  const found=text.match(/\b(?:mon(?:day)?|tue(?:s|sday)?|wed(?:nesday)?|thu(?:rs|rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?|today|tonight|tomorrow|yesterday|day [1-7])\b/g)||[]
+  return found.map(word=>{
+   if(!w)return ['today','tonight'].includes(word)?0:-1
+   if(word.startsWith('day '))return +word.slice(-1)-1
+   if(['today','tonight','tomorrow','yesterday'].includes(word)){
+    const delta=word==='tomorrow'?1:word==='yesterday'?-1:0
+    const ref=new Date(PaceWeek.localDate()+'T12:00:00Z')
+    ref.setUTCDate(ref.getUTCDate()+delta)
+    return w.days.findIndex((_,i)=>PaceWeek.dayKey(i,w)===ref.toISOString().slice(0,10))
+   }
+   return w.days.findIndex((_,i)=>PaceWeek.date(w,i,{weekday:'short'}).toLowerCase()===word.slice(0,3))
+  })
+ }
+ const targetDiff=(n,goal,unit)=>n===goal?'at target':Math.abs(goal-n)+unit+(n>goal?' above target':' to target')
+ function localAnswer(message,s){
+  const q=message.trim().toLowerCase().replaceAll('’',"'")
+  const {food:x,week:w,train:t}=s,days=dateRefs(q,w),index=days[0]??w?.index??0
+  const title=i=>w?PaceWeek.date(w,i):'Today'
+  const session=i=>w?PaceWeek.session(w,t,i):t
+  const line=i=>title(i)+' · '+(session(i)?routineName(session(i)):'Rest day')
+  const at=i=>totals(w?w.days[i]:s.rows,x,PaceWeek.extras(i))
+  const label=chat.draft?'Preview · ':''
+  const slot=q.match(/\b(breakfast|lunch|dinner|snack)\b/)?.[0]
+  const change=/\b(?:change|switch|swap|make|replace|different|cheaper|lighter|higher[ -]protein|more protein)\b/.test(q)
+  if(days.includes(-1))return 'That date is outside this plan. '+(w?'Choose a day between '+title(0)+' and '+title(6)+'.':'Create a week first to use other dates.')
+  if(days.length===2&&!/\b(?:not|never|don't|instead|and|also|unless|if|or|cancel)\b/.test(q)&&/\b(?:move|shift|reschedule|switch)\b/.test(q)&&/\b(?:workout|training|session)\b/.test(q)){
+   if(!w)return 'Create a weekly plan first to move workouts.'
+   const [a,b]=days
+   if(a===b||!session(a)||session(b))return 'Choose a workout day first and an open rest day second. For example, “Move my Monday workout to Tuesday.”'
+   if(w.checks[a]?.length||w.checks[b]?.length)return 'That session already has progress. I left your schedule and checkmarks in place.'
+   const week=structuredClone(w)
+   week.phases[b]=week.phases[a];week.phases[a]=null
+   const train={...t,phase:week.phases[week.index]??t.phase,done:week.checks[week.index]?.slice()||[]}
+   return {next:{...s,week,train},reply:'Move '+routineName(session(a))+' from '+title(a)+' to '+title(b)+'? Your meals and the rest of the schedule stay in place.'}
+  }
+  if(days.length>1)return 'Please ask about one day at a time. I can also move a workout from one day to another.'
+  if(slot&&change){
+   // Unknown ingredients, restrictions and compound requests go through
+   // the regular validator. Never apply just part of a multi-part request.
+   const rest=q.replace(/\b(?:please|could|can|you|my|the|a|an|i|want|give|me|for|on|to|at|with|of|something|option|one|it|instead|swap|replace|switch|change|make|different|cheaper|less expensive|lighter|more protein|higher[ -]protein|high[ -]protein|breakfast|lunch|dinner|snack|day [1-7]|monday|tuesday|wednesday|thursday|friday|saturday|sunday|tonight|today|tomorrow|yesterday)\b/g,'').replace(/['’]s\b|[.,?!\s]/g,'')
+   const modes=[[/more protein|high(?:er)?[ -]protein/,'protein'],[/cheaper|less expensive/,'cheaper'],[/lighter/,'lighter']].filter(([rx])=>rx.test(q))
+   if(rest||modes.length>1||q.match(/\b(?:breakfast|lunch|dinner|snack)\b/g).length!==1){
+    if(days.length&&index!==w?.index)return 'Select '+title(index)+' in the calendar first for that combination of changes. I left your plan as it was.'
+    return
+   }
+   const e={meal:slot,prefer:modes[0]?.[1]||'different'}
+   const base=w?{...s,week:{...w,index},rows:w.days[index]}:s
+   if(base.rows.some(([i])=>meals[i].custom))return 'Swap custom meals from the meal list to keep the rest of your choices intact.'
+   const next=propose(base,e,message)
+   if(!w)return {next,reply:describe(base,next)}
+   const j=slots(x).findIndex(v=>v.toLowerCase()===slot)
+   const before=at(index),after=totals(next.rows,next.food,PaceWeek.extras(index))
+   return {next,reply:title(index)+' · '+slot+'\n'+before.rows[j].m.n+' → '+after.rows[j].m.n+'\nDay total · '+before.facts[0]+' → '+after.facts[0]+' kcal, '+before.facts[1]+' → '+after.facts[1]+' g protein. Review the costs below.'}
+  }
+  if(/\b(?:add|edit|make|move|shift|lower|raise|skip|increase|reduce|change|set|create|build|start|cancel|delete|remove|instead|replace|switch|swap|want|need a|only|should|could|would|without|avoid|recommend|new|better|why|best|different)\b|[$]|\b\d+\s*(?:cal|kcal|g|grams?|minutes?|mins?|workouts?)/.test(q)){
+   if(days.length&&index!==w?.index)return 'For that change, open '+title(index)+' in your plan and ask again. No changes were made.'
+   return
+  }
+  if(/\b(?:budget|money|spend|spent|spending)\b/.test(q)&&/\b(?:left|remain\w*|over|under|much|balance|within)\b/.test(q)){
+   const total=w?totals(w.days.flat(),x,PP.extras):at(0)
+   const z=w?PaceStores.display(total,PaceStores.forWeek(total,x,w.trip||null)):total
+   const cap=w?PaceWeek.budget(x):x.budget,cart=w||x.basis==='cart',value=cart?z.checkout:z.portion
+   const unknown=cart?z.unpriced||z.missing||x.skipRecipes:z.portionMissing
+   return label+(w?'Weekly checkout':cart?'Daily checkout':'Daily portions')+' · '+money(value)+(unknown?'+':'')+' of '+money(cap)+'. '+(unknown?'The estimate is incomplete, so I can’t confirm a balance.':money(Math.abs(cap-value))+(cap>=value?' left':' over budget')+' based on the plan. This is an estimate, not a record of purchases.')+(w&&x.basis==='portion'?'\nThe portions in your plan cost '+money(z.portion)+(z.portionMissing?'+':'')+'.':'')
+  }
+  if(/\b(?:training|workouts?|exercises?|train|lifting|rest day|routine|session|gym)\b/.test(q)&&/\b(?:next|when|which|show|what|my|do i|am i|list|schedule)\b/.test(q)){
+   if(w&&/\bnext\b/.test(q)){
+    const n=w.phases.findIndex((v,i)=>v!=null&&i>index)
+    return label+(n<0?'There’s no later workout in this plan after '+title(index)+'.':'After '+title(index)+', your next session is '+line(n)+' · '+trainingTime(session(n))+'.')
+   }
+   if(w&&/\b(?:week|weekly|schedule|days|when)\b/.test(q))return label+'Training schedule\n'+w.days.map((_,i)=>line(i)).join('\n')
+   const workout=session(index)
+   return label+line(index)+(workout?'\n'+workout.place+' · '+trainingTime(workout)+'\n'+routine(workout).map(m=>m.name+' · '+setName(m,workout)).join('\n'):'\nThere’s no session scheduled for this day.')
+  }
+  if(!/\b(?:calories|kcal|protein|carbs|macros|fat|nutrition|eaten|ate|meals?|breakfast|lunch|dinner|snack|eating|food|menu|progress)\b/.test(q)||!/\b(?:show|list|what|which|how|am i|have i|my|today|tomorrow|left|progress|totals?|menu|protein|macros)\b/.test(q))return
+  if(/\b(?:weekly|week|average)\b/.test(q)){
+   if(!w)return 'Build a week to see your seven-day nutrition totals.'
+   const facts=w.days.map((_,i)=>at(i).facts)
+   const avg=j=>Math.round(facts.reduce((sum,f)=>sum+f[j],0)/7)
+   const low=facts.flatMap((f,i)=>f[1]<x.protein?[title(i)]:[])
+   return label+'Planned daily average · '+avg(0)+' kcal, '+avg(1)+' g protein, '+avg(2)+' g carbs and '+avg(3)+' g fat.\n'+(7-low.length)+' of 7 days meet your '+x.protein+' g protein target.'+(low.length?' Below target on '+low.join(', ')+'.':'')
+  }
+  if(/\b(?:ate|eaten|logged|left|remain\w*|so far|progress|still need)\b/.test(q)){
+   if(chat.draft)return 'Apply or discard the preview first to check your logged meals against the current targets.'
+   const {facts:[c,g],count,total}=MealProgress.stats(index)
+   return title(index)+' · '+count+' of '+total+' logged\n'+g+' g protein · '+targetDiff(g,x.protein,' g')+'\n'+c+' kcal · '+targetDiff(c,x.cal,' kcal')+'\nOnly meals and snacks marked as eaten count here.'
+  }
+  const day=at(index),[c,g,carbs,fat]=day.facts
+  const detail=day.rows.flatMap((row,i)=>{
+   const name=slots(x)[i]
+   return slot&&name.toLowerCase()!==slot?[]:[name+' · '+row.m.n+' · '+Math.round(row.facts[0])+' kcal, '+Math.round(row.facts[1])+' g protein']
+  })
+  if(slot&&!detail.length)return 'There’s no '+slot+' slot in your plan for '+title(index)+'.'
+  return label+title(index)+' · Planned\n'+detail.join('\n')+(PaceWeek.extras(index).length?'\nDaily totals include snacks and drinks you added.':'')+'\nDay total · '+c+' kcal, '+g+' g protein, '+carbs+' g carbs, '+fat+' g fat.'
+ }
+ function quick(message,c){
+  let answer
+  try{
+   const s=c.draft||snapshot()
+   answer=PaceWeek.withPrices(s.food,()=>localAnswer(message,s))
+   if(!answer)return false
+   if(answer.next){
+    const flags=changed(answer.next)
+    c.recent=[]
+    c.draft=flags.meals||flags.workout?answer.next:null
+   }
+  }catch(err){answer=err.name==='Error'?err.message:'I couldn’t check that change. Try adjusting one item at a time.'}
+  $('#pace-intro')?.remove()
+  bubble('mine',message);bubble(answer.next?'bot':'local',answer.reply||answer)
+  status('Checked on this device.');refresh();scrollToTurn()
+  return true
+ }
  function open(only=false){
   if(!available()){PaceCoach.open(only);return}
   stop()
-  chat={only,draft:null,undo:null,stamp:stamp(),recent:[],examples:only?[
+  chat={only,quick:quickOptions(only),draft:null,undo:null,stamp:stamp(),recent:[],examples:only?[
    'I only have 25 minutes and a pair of dumbbells. Can I train at home?',
    'Give me a beginner upper body session.',
    'What’s the difference between these workout splits?'
   ]:[
-   'Swap lunch for something with more protein.',
+   PaceWeek.active()?'Make '+PaceWeek.date(PaceWeek.snapshot(),PaceWeek.index(),{weekday:'long'})+' dinner cheaper.':'Swap lunch for something with more protein.',
    'Plan my week with $100 per week, home meals and 3 workouts.',
    PaceWeek.active()?'How much could I save by splitting my groceries across stores?':'Make dinner cheaper and give me a 30-minute home workout.'
   ]}
   modal('Pace AI',`<div id="pace-chat">
-   <div class="pace-top"><span>${ic('spark',17)} Meals &amp; workouts</span>${button('guide','Use guided chat')}</div>
+   <div class="pace-top"><span id="pace-topic">${ic('spark',17)} ${PaceWeek.active()?PaceWeek.title()+' · ':''}${only?'Workouts':'Meals &amp; workouts'}</span>${button('guide','Use guided chat')}</div>
    <div id="pace-thread" tabindex="0" aria-label="Conversation" role="log" aria-live="polite">
     <div id="pace-intro">
      <div class="guide-mark" aria-hidden="true">${ic(only?'Workouts':'Meals',27)}</div>
      <h3>${only?'How do you want to train?':'What would you like to change?'}</h3>
-     <p>Ask about your plan or try a change. You’ll see a preview before anything is applied.</p>
+     <p>${PaceWeek.active()?'Ask about any day or move a workout to a rest day. ':'Ask about your plan or try a change. '}You’ll see a preview before applying changes.</p>
+     <div class="pace-fast"><span class="eyebrow">Quick answers · on this device</span><div>${chat.quick.map(([title],i)=>button('instant:'+i,title,'fast-reply')).join('')}</div></div>
      ${only?'':button('setup',ic('spark',16)+' Build my plan step by step','btn coach-cta setup-reopen')}
      <div class="pace-examples">${chat.examples.map((s,i)=>button('hint:'+i,txt(s),'coach-option')).join('')}</div>
     </div>
@@ -343,6 +494,7 @@ const PaceAI=(()=>{
  }
  function refresh(){
   const s=chat.draft||snapshot()
+  $('#pace-topic').innerHTML=ic('spark',17)+(s.week?PaceWeek.date(s.week,s.week.index)+' · ':'')+(chat.only?'Workouts':'Meals &amp; workouts')
   $('#pace-sharing pre').textContent=context(s)
   const u=chat.undo
   $('#pace-result').innerHTML=chat.draft?preview(s):u?'<div class="pace-buttons">'+
@@ -374,6 +526,7 @@ const PaceAI=(()=>{
    status('Remove contact details or street addresses before sending. Use Nearby for location.')
    return
   }
+  if(!PaceStores.asks(message)&&!PaceRules.costQuestion(message)&&quick(message,c)){input.value='';return}
   if(PaceStores.asks(message)){
    if(PaceDrive.asks(message)&&!c.draft){
     status('Checking area fuel and route information…')
@@ -478,6 +631,10 @@ const PaceAI=(()=>{
   if(action==='guide'){const only=chat.only;stop();PaceCoach.open(only);return}
   if(action==='meals'||action==='workout'){go(action==='meals'?'Meals':'Workouts');return}
   if(chat.controller)return
+  if(action==='instant'&&chat.quick[idx]&&checkState()){
+   if(!quick(chat.quick[idx][1],chat))status('Try a different question about your current plan.')
+   return
+  }
   if(action==='hint'){
    const input=$('#pace-input');input.value=chat.examples[Number(idx)];input.focus();return
   }

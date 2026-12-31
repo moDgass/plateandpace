@@ -77,6 +77,9 @@ const PaceRoads=(()=>{
   return '<div class="rd-price"><b>'+dollars(rate.value)+'/gal</b><span>'+rate.label+(rate.day?' · '+source+'<small>Regular · week of '+rate.day+' · pump prices vary</small>':'')+'</span></div>'
  }
  async function refresh(){
+  // The standalone file has bundled area prices and intentionally no
+  // network access to the hosted traffic service.
+  if(typeof location!=='undefined'&&location.protocol==='file:'){ready=true;live=false;return}
   if(Date.now()<expires)return
   if(pending)return pending
   pending=(async()=>{

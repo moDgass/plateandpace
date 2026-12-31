@@ -4,6 +4,15 @@
 
 Pace AI builds a week of meals, workouts and groceries around your food budget, nutrition goals, nearby stores and schedule.
 
+## Using the daily planner
+
+- **Set up the week.** Choose a goal or edit one of the starting prompts. Examples only fill the text box. In Meals, limit the cooking time per home recipe and pick a balanced menu, more variety or repeated recipes. The planner still checks dietary filters, nutrition targets and the cost of whole packages.
+- **Ask Pace.** Try “What’s for dinner tomorrow?”, “Show my weekly nutrition”, “How much protein do I have left?” or “Move my Monday workout to Tuesday.” Quick answers use this device. The destination for a workout must be an open day. In-progress sessions stay where they are. Simple swaps such as “Make Wednesday dinner cheaper” show a preview. Confirm or discard changes, or undo the last applied change before closing the chat. Other messages sent to AI use Cloudflare.
+- **Cook and log.** Tap a home dish and choose **Start cooking mode**. Check ingredients and step through the method. When the recipe repeats, you can see the combined quantities without changing the grocery list. Use **Log meal** after eating. **Progress** counts your selected serving and any snacks you marked. A different dish or portion needs a fresh checkmark. Saving a meal plan does not automatically save these checkmarks. To keep them, enable plan saving, then turn on remembering checkmarks in Progress.
+- **Swap one meal.** Search by dish or ingredient. Sort by best fit, price, protein or prep time. The budget filter excludes incomplete prices. Weekly swaps count shared packages across all seven days. **Undo swap** is available until the plan changes.
+- **Shop.** In the grocery checklist or Shop by store, hide picked items and copy the remaining list. The checklist distinguishes estimated items in the cart from items still to buy. The full budget remains unchanged.
+- **Train.** Start or resume a workout one block at a time. Timers for warm-up and cardio can be paused or reset. For strength blocks, check movement diagrams, rest between sets and log weights and reps. Marking a block complete without logging adds no weight record.
+
 ## Start with a conversation
 
 [Start a new plan with Pace AI](https://plateandpace.pages.dev/#week) or open the app from its home page. Pick your main goal or describe it in your own words. Choose an area, a daily or weekly budget, meal preferences, nutrition targets, and a training location and schedule. Pick a start date and how many days to train. Review the meals, total spending and workouts before selecting **Create my week**. Returning users can resume their saved plan or go through the steps again.

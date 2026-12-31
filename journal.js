@@ -55,12 +55,12 @@ const Journal=(()=>{
  function table(m,num,sets,unit){
   return Array.from({length:num},(_,i)=>`<div class="log-set"><b>Set ${i+1}</b>${field('load'+i,'Weight ('+unit+')',sets[i]?.[0]??sets[0]?.[0]??(m.eq.length?'':0),0,2500,.01)}${field('reps'+i,'Reps',sets[i]?.[1]??'',1,500)}</div>`).join('')
  }
- function log(k,id=-1){
+ function log(k,id=-1,resumeAt=null){
   const record=history[id],m=routine().find(o=>o.k&&o.k===k)||record&&Object.values(patterns).flatMap(([, ,vars])=>vars).map(([name,pose,eq,note])=>({name,pose,eq,note,sets:record.sets.length})).find(x=>x.name===record.name)
   if(!m)return
   const last=record||previous(m.name),unit=record?.unit||unitCode()
   const sets=last?.sets.map(([n,r])=>[last.unit===unit?n:Math.round(n*(unit==='kg'?.45359237:2.20462262)*100)/100,record?r:''])||[]
-  current={m,id}
+  current={m,id,resumeAt}
   modal(m.name,`<div class="preview-lift">${exerciseArt(m.pose,m.name)}<div><b>${record?'Edit · '+since(record.time):dose(m)}</b><p>${m.note}</p></div></div>
    ${last&&!record?'<div class="last-load">Last · '+since(last.time)+'<br>'+weights(last.sets,last.unit)+'</div>':''}
    ${record?'':'<p class="hint">'+recommend(m,last)+'</p>'}
@@ -70,7 +70,7 @@ const Journal=(()=>{
     ${select('effortLog','How did these sets feel?',[['ok','Controlled'],['easy','Easy · reps left'],['hard','Too hard · reduce next time']],record?.effort||'ok')}
     ${saved?'':check('remember','yes','Keep workouts and history in this browser',false)}
     <small>${saved?'Saved in this browser. Manage this in Workout history.':'Without saving, entries are cleared on reload. Anyone using this browser can see saved workouts.'}</small>
-    ${submit(record?'Update entry':'Log workout sets')}</form>`)
+    ${submit(record?'Update entry':'Log workout sets')}${resumeAt!=null?'<button type="button" class="textbtn" data-focus="at:'+resumeAt+'">Back to this block</button>':''}</form>`)
   $('#rows').dataset.unit=unit
  }
  function list(){
@@ -79,9 +79,99 @@ const Journal=(()=>{
    ${history.map((r,i)=>`<article class="entry"><small>${since(r.time)} · ${r.effort==='ok'?'Controlled':r.effort==='hard'?'Challenging':'Easy'}</small><h3>${r.name}</h3><p>${weights(r.sets,r.unit)}</p><div class="between">${action('edit:'+i,'Edit sets')}${action('delete:'+i,'Delete')}</div></article>`).join('')||'<p class="hint">Use Log sets next to any lift. You’ll see your last weight and reps here and on that exercise.</p>'}
    ${history.length?action('clear','Delete all workout entries','btn wide'):''}`)
  }
+ // A guided session uses the same ordered blocks and completion marks
+ // as the routine list. Timers never advance a workout on their own.
+ let ticker=0
+ function blockTimer(seconds){
+  clearInterval(ticker)
+  const readout=$('#block-time'),start=$('[data-clock="toggle"]')
+  let left=seconds*1000,until=0
+  function refresh(){
+   if(!readout.isConnected||!dialog.open){clearInterval(ticker);return}
+   if(until)left=Math.max(0,until-Date.now())
+   const sec=Math.ceil(left/1000)
+   readout.textContent=Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')
+   if(!sec){until=0;clearInterval(ticker);$('#block-end').textContent='Timer finished'}
+   start.textContent=until?'Pause':left===0?'Restart':left<seconds*1000?'Resume':'Start timer'
+  }
+  start.onclick=()=>{
+   clearInterval(ticker)
+   if(until){left=Math.max(0,until-Date.now());until=0}
+   else{
+    if(!left)left=seconds*1000
+    $('#block-end').textContent=''
+    until=Date.now()+left;ticker=setInterval(refresh,250)
+   }
+   refresh()
+  }
+  $('[data-clock="reset"]').onclick=()=>{
+   clearInterval(ticker);until=0;left=seconds*1000;$('#block-end').textContent='';refresh()
+  }
+  refresh()
+ }
+ function nextBlock(i){
+  const items=routine(),next=items.findIndex((_,k)=>k>i&&!training.done.includes(k))
+  focusBlock(next<0?undefined:next)
+ }
+ function focusBlock(index){
+  if(PaceWeek.rest())return
+  clearInterval(ticker)
+  const items=routine(),n=items.length,done=training.done
+  const i=index??items.findIndex((_,i)=>!done.includes(i)),m=items[i]
+  const action=(key,label,cls='textbtn')=>'<button type="button" class="'+cls+'" data-focus="'+key+'">'+label+'</button>'
+  if(!m){
+   modal('Session complete',`<div class="focus-finish"><div class="guide-mark">${ic('check',34)}</div>
+    <h3>${routineName()}</h3><p>${n} of ${n} blocks finished. ${saved?'Your workout history is saved on this device.':'Your progress is in this tab.'}</p>
+    ${btn('close','Back to workouts','btn dark wide')}${action('at:0','Review session','btn subtle wide')}${btn('history','Workout history','textbtn')}</div>`)
+   return
+  }
+  const isDone=done.includes(i),last=m.k?previous(m.name):null
+  modal(routineName(),`<section class="focus-move">
+   <div class="between"><span class="eyebrow">Block ${i+1} of ${n}</span><b>${done.length} complete</b></div>
+   <div class="focus-dots">${items.map((x,k)=>`<button type="button" data-focus="at:${k}" class="${done.includes(k)?'checked':''}" ${i===k?'aria-current="step"':''} aria-label="${k+1}. ${x.name}${done.includes(k)?', complete':''}"></button>`).join('')}</div>
+   <div class="focus-figure">${exerciseArt(m.pose,m.name,true)}${m.k?motionButtons():''}</div>
+   <h3>${m.name}</h3>
+   <strong>${m.k?dose(m)+' · '+m.group:m.time+' min'}</strong>
+   <p>${m.note}${m.isolated&&training.effort==='limit'?' Last set only · stop when form would change.':''}</p>
+   ${last?'<div class="last-load">Last · '+weights(last.sets,last.unit)+'</div>':''}
+   ${m.k?`<div class="timer focus-rest"><span data-focus-rest role="timer">Rest</span>
+     <button data-rest="60">60s</button><button data-rest="90">90s</button><button data-rest="120">2m</button><button data-rest="0" aria-label="Stop rest timer">×</button></div>`:
+    `<div class="block-clock"><b id="block-time" role="timer"></b><button type="button" data-clock="toggle" class="btn subtle">Start timer</button><button type="button" data-clock="reset" class="textbtn">Reset</button></div><small id="block-end" role="status"></small>`}
+   <div class="focus-buttons">
+    ${m.k&&!isDone?action('log:'+i,'Log sets & continue','btn dark'):''}
+    ${action((isDone?'next:':'done:')+i,(isDone?'Next unfinished':m.k?'Done without logging':'Mark done & continue')+ic('arrow',17),m.k&&!isDone?'btn subtle':'btn dark')}
+   </div>
+   <div class="between focus-step">
+    ${i?action('at:'+(i-1),'Previous'):'<span></span>'}
+    ${isDone?action('undo:'+i,'Uncheck block'):''}
+    ${i<n-1?action('at:'+(i+1),'Next block'):action('exit','Back to list')}
+   </div>
+  </section>`)
+  if(m.k&&end)tick()
+  if(!m.k)blockTimer(m.time*60)
+ }
+ document.addEventListener('click',e=>{
+  const button=e.target.closest('button[data-focus]')
+  if(!button)return
+  const [kind,v]=button.dataset.focus.split(':'),i=Number(v)
+  clearInterval(ticker)
+  if(kind==='start')return focusBlock()
+  if(kind==='exit'){dialog.close();return}
+  if(kind==='at')return focusBlock(i)
+  if(kind==='log')return log(routine()[i].k,-1,i)
+  if(kind==='next')return nextBlock(i)
+  if(kind==='done'||kind==='undo'){
+   const completed=new Set(training.done)
+   if(kind==='done')completed.add(i);else completed.delete(i)
+   training.done=[...completed].sort((a,b)=>a-b)
+   persist();render()
+   if(kind==='done')nextBlock(i);else focusBlock(i)
+  }
+ })
+ document.addEventListener('DOMContentLoaded',()=>dialog.addEventListener('close',()=>{if(!dialog.open)clearInterval(ticker)}))
  function tick(){
   const n=Math.max(0,Math.ceil((end-Date.now())/1000))
-  const target=$('#rest');if(target)target.textContent=n?Math.floor(n/60)+':'+String(n%60).padStart(2,'0'):'Rest'
+  for(const target of document.querySelectorAll('#rest,[data-focus-rest]'))target.textContent=n?Math.floor(n/60)+':'+String(n%60).padStart(2,'0'):'Rest'
   if(!n){clearInterval(timer);if(end&&view==='Workouts')toast('Rest timer finished. Take more time if needed.');end=0}
  }
  document.addEventListener('click',e=>{
@@ -108,7 +198,7 @@ const Journal=(()=>{
  })
  document.addEventListener('submit',e=>{
   if(e.target.id!=='worklog'||!current)return
-  e.preventDefault();const fd=new FormData(e.target),{id,m}=current
+  e.preventDefault();const fd=new FormData(e.target),{id,m,resumeAt}=current
   const record={time:history[id]?.time||Date.now(),name:m.name,unit:fd.get('mass'),effort:fd.get('effortLog'),sets:Array.from({length:+fd.get('howMany')},(_,i)=>[+fd.get('load'+i),+fd.get('reps'+i)])}
   if(fd.get('remember'))saved=true
   if(id<0){
@@ -118,6 +208,7 @@ const Journal=(()=>{
   }else history[id]=record
   current=null;persist();render()
   if(id>=0)list()
+  else if(resumeAt!=null)nextBlock(resumeAt)
   else{dialog.close();toast(saved?'Sets saved on this device':'Sets logged for this tab');$('[data-do="log:'+m.k+'"]')?.focus({preventScroll:true})}
  })
  return {bar,row,log,history:list,persist,resume,clear,enable:()=>{saved=true},active:()=>saved}

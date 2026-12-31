@@ -1,5 +1,68 @@
 'use strict'
 // One editable day at a time. Prices, package counts and orders always use the full basket.
+// Single-store and split checklists share the same on-device tools.
+// The exported text includes only product labels, store names and prices.
+function checklistTools(box,rows){
+ if(!rows.length)return
+ const inputs=[...box.querySelectorAll('input[data-grocery],input[data-pick-store]')]
+ const anchor=box.querySelector('.wk-check-head,.sp-progress')
+ if(!anchor||rows.length!==inputs.length)return
+ anchor.insertAdjacentHTML('afterend',`<section class="basket-tools" aria-label="Shopping progress">
+  <div class="track"><i></i></div>
+  <div class="basket-totals" role="status"></div>
+  <div class="basket-actions"><button class="btn" type="button" aria-pressed="false" data-remaining>Hide picked</button>
+   <button class="btn" type="button" data-copy>Copy list</button></div>
+  <p class="basket-result" role="status"></p>
+ </section>`)
+ const tools=anchor.nextElementSibling,filter=tools.querySelector('[data-remaining]'),copy=tools.querySelector('[data-copy]')
+ const message=tools.querySelector('.basket-result')
+ let remaining=false
+ const label=list=>money(list.reduce((sum,row)=>sum+(row.cost??0),0))+(list.some(row=>row.cost==null)?' + unpriced':'')
+ const keep=()=>rows.filter((_,i)=>!inputs[i].checked)
+ function refresh(){
+  const left=keep(),picked=rows.filter((_,i)=>inputs[i].checked)
+  tools.querySelector('.track i').style.width=100*picked.length/rows.length+'%'
+  tools.querySelector('.basket-totals').textContent='Est. in cart '+label(picked)+' · '+(left.length?label(left)+' left to pick up':'All items picked up')
+  inputs.forEach(el=>{el.closest('label,.sp-item').hidden=remaining&&el.checked})
+  for(const stop of box.querySelectorAll('.sp-stop')){
+   const list=[...stop.querySelectorAll('[data-pick-store]')]
+   stop.hidden=remaining&&list.length>0&&list.every(el=>el.checked)
+  }
+  filter.setAttribute('aria-pressed',String(remaining))
+  filter.textContent=remaining?'Show all':'Hide picked'
+  copy.textContent=remaining?'Copy remaining':'Copy list'
+  copy.disabled=remaining&&!left.length
+  message.replaceChildren()
+ }
+ filter.addEventListener('click',()=>{remaining=!remaining;refresh()})
+ box.addEventListener('change',e=>{
+  if(!inputs.includes(e.target))return
+  const i=inputs.indexOf(e.target)
+  refresh()
+  if(remaining&&e.target.checked)(inputs.slice(i+1).find(el=>!el.checked)||inputs.find(el=>!el.checked)||filter).focus({preventScroll:true})
+ })
+ copy.addEventListener('click',async()=>{
+  const output=['Plate & Pace · '+(remaining?'Still to buy':'Grocery list')]
+  let heading=null
+  for(const [i,r] of rows.entries()){
+   if(remaining&&inputs[i].checked)continue
+   if(r.store!==heading){heading=r.store;output.push('',heading)}
+   output.push((inputs[i].checked?'[x] ':'[ ] ')+r.qty+' × '+r.name+(r.pack?' · '+r.pack:'')+' · '+(r.cost==null?'Unpriced':money(r.cost)))
+  }
+  output.push('','Estimated groceries · '+label(remaining?keep():rows),'Prices may change at checkout.')
+  const value=output.join('\n')
+  try{
+   await navigator.clipboard.writeText(value)
+   message.textContent='Copied. Paste into a note or message.'
+  }catch{
+   const area=document.createElement('textarea')
+   area.readOnly=true;area.rows=6;area.value=value;area.setAttribute('aria-label','Grocery list to copy')
+   message.replaceChildren('Select and copy your list below.',area);area.focus();area.select()
+  }
+ })
+ refresh()
+}
+
 const PaceWeek=(()=>{
  let current=null
  const clone=v=>v==null?v:JSON.parse(JSON.stringify(v))
@@ -16,6 +79,14 @@ const PaceWeek=(()=>{
   d.setDate(d.getDate()+i)
   return d.toLocaleDateString('en-US',opts)
  }
+ const rowsAt=i=>current?current.days[i]:plan
+ function dayKey(i=current?.index||0,w=current){
+  if(!w)return localDate()
+  const d=new Date(w.start+'T12:00:00Z')
+  d.setUTCDate(d.getUTCDate()+i)
+  return d.toISOString().slice(0,10)
+ }
+ const todayIndex=()=>current?.days.findIndex((_,i)=>dayKey(i)===localDate())??-1
  const daysFor=[[],[0],[0,3],[0,2,4],[0,2,4,6],[0,1,3,4,6],[0,1,2,4,5,6],[0,1,2,3,4,5,6]]
  function schedule(n,phase=0,split='full'){
   const days=n===4&&split!=='full'?[0,1,3,4]:daysFor[n]
@@ -89,6 +160,7 @@ const PaceWeek=(()=>{
  // Search complete weeks. Each replacement is priced against the other six
  // days, so using leftover food costs nothing until another pack is needed.
  function optimize(x,pool){
+  const variety=x.rotation==='repeat'?.14:x.rotation==='variety'?2.15:1
   const base=totals([],x,PP.extras),cap=budget(x),packs={},fee=base.additions+x.fee+(x.buyCost||0)
   for(const k of Object.keys(goods)){
    const size=PP.packYield(k,x),cost=price(k,x)
@@ -101,15 +173,15 @@ const PaceWeek=(()=>{
     spend+=a.orders;portion+=a.portion;fit+=a.score
     for(const [k,n] of a.items)need[k]=(need[k]||0)+n
     for(const i of a.ids){
-     fit+=(seen[i]||0)*.042+(prev?.ids.includes(i)? .15:0)
+     fit+=variety*((seen[i]||0)*.042+(prev?.ids.includes(i)? .15:0))
      seen[i]=(seen[i]||0)+1
     }
-    fit+=(combos[a.id]||0)*.11
+    fit+=variety*(combos[a.id]||0)*.11
     combos[a.id]=(combos[a.id]||0)+1;prev=a
    }
    for(const [k,n] of Object.entries(need))if(!x.pantry.includes(k))spend+=packs[k](n)
    const over=Math.max(0,spend-Math.min(cap,x.checkoutCap||cap),x.basis==='portion'?portion-cap:0)
-   return fit+(over?20+over/Math.max(1000,cap)*40:0)+spend/Math.max(1000,cap)*.22
+   return fit+(over?20+over/Math.max(1000,cap)*40:0)+spend/Math.max(1000,cap)*(x.rotation==='repeat'?1.3:.22)+(x.rotation==='repeat'?Object.keys(seen).length*.075:0)
   }
   const bestFit=pool.reduce((a,b)=>a.score<b.score?a:b)
   const rank=pool.map(a=>({a,c:score(Array(7).fill(a))})).sort((a,b)=>a.c-b.c)
@@ -277,21 +349,25 @@ const PaceWeek=(()=>{
   const w=current,{total:z,coverage,unpriced,note,diff,cap,route,costLabel}=calculate(w,p,offer)
   const count=frequency(w)
   return `<section class="wk-board" aria-label="Week planner">
-   <div class="wk-head"><div><span class="wk-kicker">${date(w,0,{month:'short',day:'numeric'})} – ${date(w,6,{month:'short',day:'numeric'})} · ${w.days.flat().length} meals · ${count} workout${count===1?'':'s'}</span>
+   <div class="wk-head"><div><span class="wk-kicker">${date(w,0,{month:'short',day:'numeric'})} – ${date(w,6,{month:'short',day:'numeric'})}<span class="wk-meal-number"> · ${w.days.flat().length} meals</span> · ${count} workout${count===1?'':'s'}</span>
     <h2>${workout?label(w,training,w.index):money(z.checkout)+(unpriced?'+':'')+' <small>of '+money(cap)+'</small>'}</h2>
-    <span class="wk-caption ${!workout&&(unpriced||diff<0)?'wk-alert':''}">${workout?title()+' · '+(rest()?'No session scheduled':trainingTime(training)):costLabel+' · '+note}</span></div>
+    <span class="wk-caption ${!workout&&(unpriced||diff<0)?'wk-alert':''}">${workout?title()+' · '+(rest()?'No session scheduled':trainingTime(training)):'<span class="wk-basis">'+costLabel+'</span><span class="wk-concise">'+(unpriced?'Subtotal':route.use?'Est. with stores':'Est. checkout')+'</span> · '+note}</span></div>
     <div class="wk-actions">${btn('weekView','Full week','btn')}${workout?btn('weekSchedule','Edit days','btn'):btn(route.use?'splitWalk':'cart',ic('bag',17)+(route.use?'Shop by store':'Grocery list'),'btn')}</div></div>
-    <div class="wk-tabs">${w.days.map((_,i)=>`<button data-week-day="${i}" aria-pressed="${i===w.index}"><span>${date(w,i,{weekday:'short'})}</span> <b><span class="sr">${date(w,i,{month:'long'})} </span>${date(w,i,{day:'numeric'})}</b> <small>${w.phases[i]!=null?ic('Workouts',15):'–'} <span>${label(w,training,i)}</span></small></button>`).join('')}</div>
-    <div class="wk-bottom"><span>${workout?count+' sessions · '+(7-count)+' unscheduled days':coverage?safeLabel(coverage):'No grocery items to buy'}</span>
-    ${workout?btn('weekView','View all exercises','textbtn'):btn('compare','Compare stores '+ic('next',15),'textbtn')}</div>
-   ${workout?'':PaceStores.panel(route)}
+    <div class="wk-tabs">${w.days.map((_,i)=>`<button data-week-day="${i}" ${todayIndex()===i?'aria-current="date"':''} aria-pressed="${i===w.index}"><span>${todayIndex()===i?'<span class="sr">'+date(w,i,{weekday:'short'})+' </span>Today':date(w,i,{weekday:'short'})}</span> <b><span class="sr">${date(w,i,{month:'long'})} </span>${date(w,i,{day:'numeric'})}</b> <small>${w.phases[i]!=null?ic('Workouts',15):'–'} <span>${label(w,training,i)}</span></small></button>`).join('')}</div>
+    ${workout?'':'<div class="budget-fill '+(diff<0?'over':'')+'" aria-hidden="true"><i style="width:'+Math.min(100,100*z.checkout/Math.max(1,cap))+'%"></i></div>'}
+    ${workout?'<div class="wk-bottom"><span>'+count+' sessions · '+(7-count)+' unscheduled days</span>'+btn('weekView','View all exercises','textbtn')+'</div>':''}
+    ${workout?'':PaceStores.panel(route)}
    </section>`
+ }
+ function storeInfo(offer){
+  const {coverage}=calculate(current,p,offer)
+  return '<p class="fine">'+(coverage?safeLabel(coverage):'No grocery items to buy')+'</p>'
  }
  function daySummary(t){
   const [cal,protein]=t.facts
   return `<section class="summary" aria-label="Day totals"><div class="budget"><div class="key">${ic('Meals',18)}${title()} · ${label(current,training,current.index)}</div>
-  <div class="wk-daily">${money(t.portion-p.fee)}${t.portionMissing?'+':''} <small>food eaten</small></div>
-  <span class="wk-guide">${money(Math.round(budget(p)/7))}/day on average · fees counted once a week</span></div>
+  <div class="wk-daily">${money(t.portion-p.fee)}${t.portionMissing?'+':''} <small>planned portions</small></div>
+  <span class="wk-guide">${money(Math.round(budget(p)/7))}/day average budget · fees counted once</span></div>
   ${ring(cal,p.cal,'flame','Calories',' kcal')}${ring(protein,p.protein,'bolt','Protein',' g')}</section>`
  }
  function workoutName(){return current?label(current,training,current.index):routineName()}
@@ -351,6 +427,7 @@ const PaceWeek=(()=>{
    <div class="wk-actions">${btn('compare','Compare stores','btn dark')}${btn('cart','Prices & pantry','btn')}</div>
   </div>`)
   const box=$('.wk-shopping')
+  checklistTools(box,rows.map(r=>({...r,store:selectedMarket()?.name||'Groceries'})))
   box.addEventListener('change',()=>{
    const checked=[...box.querySelectorAll('input:checked')]
    current.picked=checked.map(b=>rows[+b.dataset.grocery].key)
@@ -398,7 +475,7 @@ const PaceWeek=(()=>{
   if(!checkTraining(w,training)){toast('Choose equipment for both sessions in Workouts first.');return}
   install(w);Journal.persist();update('Training days updated')
  })
- return {active,budget,all,basket,trip:()=>current?.trip,setTrip:value=>{if(current)current.trip=value},extras,localDate,start,frequency,trainingCount,schedule,session,checkTraining,create,withPrices,
-  restore,restoreChecks,progress,clearChecks,align,install,sync,snapshot,record,replaceArea,overview,bar,daySummary,workoutName,
+ return {active,budget,all,basket,calculate,rowsAt,dayKey,date,label,todayIndex,jump,trip:()=>current?.trip,setTrip:value=>{if(current)current.trip=value},extras,localDate,start,frequency,trainingCount,schedule,session,checkTraining,create,withPrices,
+  restore,restoreChecks,progress,clearChecks,align,install,sync,snapshot,record,replaceArea,overview,bar,storeInfo,daySummary,workoutName,
   title,rest,restView,advance,show,editDays,refit,shopLink,shopping,index:()=>current?.index||0}
 })()
