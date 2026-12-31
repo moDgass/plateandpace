@@ -1,21 +1,41 @@
-name: Check public gym equipment listings
+name: Refresh official club equipment
 on:
+  schedule:
+    - cron: '37 13 * * 2'
   workflow_dispatch:
   push:
+    branches: [main]
     paths:
       - .github/workflows/club-listings.yml
 permissions: {}
+concurrency:
+  group: official-bloomington-equipment
+  cancel-in-progress: false
 jobs:
-  check:
-    if: github.event.repository.private == false && github.ref == 'refs/heads/main'
+  collect:
+    if: github.event.repository.private == false && github.ref == 'refs/heads/main' && github.repository == 'moDgass/plateandpace'
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 3
+    outputs:
+      results: ${{ steps.extract.outputs.results }}
     steps:
-      - name: Check that the official pages publish readable inventory sections
+      - name: Read permitted public club pages
         run: |
           python3 - <<'PY'
           import urllib.request as req, urllib.error as errors, urllib.robotparser as robot
-          import html, re, time
+          import time, pathlib
+          from html.parser import HTMLParser
+          class Text(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.skip=0
+                  self.text=[]
+              def handle_starttag(self,tag,attrs):
+                  if tag in ['script','style','svg','noscript','template']:self.skip+=1
+              def handle_endtag(self,tag):
+                  if tag in ['script','style','svg','noscript','template']:self.skip=max(0,self.skip-1)
+              def handle_data(self,data):
+                  if not self.skip:self.text.append(data)
           agent='PlateAndPace (+https://modgass.github.io/plateandpace/)'
           class Local(req.HTTPRedirectHandler):
               def redirect_request(self,request,fp,code,msg,headers,location):
@@ -42,15 +62,122 @@ jobs:
                       continue
                   time.sleep(max(2,policy.crawl_delay(agent) or 0))
                   status,body=get(url)
-                  text=re.sub(r'[^a-z0-9]+',' ',html.unescape(re.sub(r'<[^>]+>',' ',body)).lower())
-                  ok=addr in text and section in text and 'cardio equipment' in text and 'strength equipment' in text
-                  print(path,status,'inventory' if ok else 'no published list visible')
-                  if ok:
-                      with open('.valid-source','a') as f:f.write(addr+'\n')
-                  if status in [403,429] or not ok:break
+                  if status!=200:
+                      print(path,'unavailable',status)
+                      if status in (429,403):break
+                      continue
+                  page=Text()
+                  page.feed(body)
+                  pathlib.Path(addr+'.txt').write_text(' '.join(page.text),encoding='utf8')
           PY
-          if test -f .valid-source; then
-            echo "One or more listings are readable"
-          else
-            echo "::notice::Official listings unavailable. Keep the published date and equipment unchanged."
-          fi
+      - name: Validate addresses and extract supported equipment IDs
+        id: extract
+        run: |
+          node - <<'JS'
+          // Normalize only equipment in the club's own equipment section. Never
+          // infer individual machines from a category, another branch, ads or photos.
+          function readClubPage(meta,text){
+           const norm=s=>s.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()
+           const flat=norm(text)
+           const address=norm(meta.street).split(' ste ')[0]
+           if(!flat.includes(address)||!flat.includes(meta.zip)||!flat.includes(norm(meta.city)))return null
+           const pf=meta.name==='Planet Fitness'
+           const start=flat.indexOf(pf?'tons of equipment':'gym equipment amenities')
+           const end=flat.indexOf(pf?'explore more':'gym membership plans for',start)
+           if(start<0||end<start+130||end>start+5500)return null
+           const section=' '+flat.slice(start,end)+' '
+           if(!section.includes(' cardio equipment ')||!section.includes(' strength equipment ')||/\b(?:coming soon|temporarily|unavailable|no longer|closed|removing|out of service|not available)\b/.test(section))return null
+           const listed=[],examples=[],more=[]
+           const put=(arr,n)=>{if(!arr.includes(n))arr.push(n)}
+           const has=term=>section.includes(' '+term+' ')
+           const rules=[
+            [0,'treadmill','treadmills'],[1,'exercise bikes','upright bike','recumbent bike','spin bikes'],
+            [2,'elliptical','elliptical cross trainers','ellipticals'],[3,'rower','rowers','rowing machines'],
+            [4,'dumbbells'],[5,'squat racks','power racks','squat rack','power rack'],
+            [6,'leg press'],[7,'chest press'],[8,'seated row'],[9,'lat pulldown','lat pulldowns'],
+            [10,'smith machines','smith machine'],[11,'adjustable benches','adjustable bench'],
+            [12,'leg extension','leg extensions'],[13,'seated leg curl'],[14,'cable towers','cable tower','cable station','cable machines'],
+            [15,'chest supported t bar row'],[16,'hip abduction'],[17,'hip adduction'],[18,'calf raise','calf raise machine'],
+            [19,'pull up bar','pull up bars'],[20,'resistance bands','strength bands'],[21,'barbells'],
+            [22,'hack squat','hack squats'],[23,'chest fly','pec deck'],[24,'standing leg curl'],[25,'single leg extension'],
+            [26,'seated calf raise'],[27,'decline bench'],[28,'ab crunch machine'],[29,'rotary torso'],
+            [30,'chest supported row machine'],[31,'shoulder press machine'],[32,'preacher bench'],[33,'dip bars'],
+            [35,'close grip handle'],[36,'lying leg curl'],[37,'incline chest press machine'],[38,'preacher curl machine'],
+            [39,'lateral raise machine'],[40,'assisted pull up dip'],[41,'rope attachment'],[42,'plate loaded high row'],
+            [43,'cable crossover'],[44,'biceps curl machine'],[45,'triceps extension machine'],[46,'horizontal leg press'],
+            [47,'standing calf raise'],[48,'dual pulley row'],[49,'belt squat'],[50,'pendulum squat'],
+            [51,'kettlebells'],[52,'stair climbers','stair climber','stepmill','stepmills']
+           ]
+           // Several Planet Fitness lists give examples in parentheses. Keep these
+           // separate from explicit entries until a member confirms them.
+           const direct=section.replace(/ (?:plate loaded options|functional stations) [a-z0-9 ]{0,160}? etc /g,' ')
+           for(const [id,...terms] of rules){
+            if(!terms.some(has))continue
+            if(id===6&&has('horizontal leg press')||id===18&&(has('standing calf raise')||has('seated calf raise'))||id===7&&has('incline chest press machine')||id===12&&has('single leg extension'))continue
+            put(terms.some(t=>direct.includes(' '+t+' '))?listed:examples,id)
+           }
+           const other=['plate loaded','cable crossover','spin bikes','suspension training','battle ropes','medicine balls','plyometric boxes','multi functional rack','recumbent bike','upright bike','recumbent stepper','arcs','upper body ergometer','selectorized','mobility stretching room','supine bench press','bodyweight machines']
+           other.forEach((t,i)=>{if(has(t))put(more,i)})
+           if(listed.length<5||!listed.some(i=>i<4)||!listed.some(i=>i>=4&&i!==52))return null
+           return {listed,examples,more}
+          }
+          const fs=require('node:fs'),sources={"pf3477":{"name":"Planet Fitness","street":"3477 W 3rd St","city":"Bloomington","zip":"47404"},"af2822":{"name":"Anytime Fitness","street":"2894 E 3rd St, Ste 160","city":"Bloomington","zip":"47401"},"af5471":{"name":"Anytime Fitness","street":"4264 N Cypress Ln","city":"Bloomington","zip":"47404"}}
+          const rows={}
+          for(const [id,meta] of Object.entries(sources)){
+           const file=meta.street.split(' ')[0]+'.txt'
+           if(!fs.existsSync(file))continue
+           const found=readClubPage(meta,fs.readFileSync(file,'utf8'))
+           if(found){
+            rows[id]=found
+            console.log(id,found.listed.length,'direct matches,',found.examples.length,'examples')
+           }else console.log(id,'no matching section')
+          }
+          fs.appendFileSync(process.env.GITHUB_OUTPUT,'results='+JSON.stringify(rows)+'\n')
+          JS
+  publish:
+    needs: collect
+    if: needs.collect.outputs.results != '{}' && needs.collect.outputs.results != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      contents: write
+    steps:
+      - name: Store only validated public equipment IDs on the inventory branch
+        env:
+          RESULTS: ${{ needs.collect.outputs.results }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          node --input-type=module - <<'JS'
+          const endpoint='https://api.github.com/repos/moDgass/plateandpace/contents/clubs.json'
+          const headers={Authorization:'Bearer '+process.env.GITHUB_TOKEN,'Accept':'application/vnd.github+json','Content-Type':'application/json'}
+          const get=await fetch(endpoint+'?ref=gym-inventory',{headers,redirect:'error'})
+          if(!get.ok)throw Error('Cannot check inventory '+get.status)
+          const file=await get.json()
+          const snapshot=JSON.parse(Buffer.from(file.content,'base64').toString())
+          if(snapshot.schema!==1)throw Error('Wrong schema')
+          const day=new Date().toISOString().slice(0,10)
+          const results=JSON.parse(process.env.RESULTS)
+          const valid=(a,max)=>Array.isArray(a)&&a.length<=max&&a.every(i=>Number.isInteger(i)&&i>=0&&i<max)&&a.length===new Set(a).size
+          let changes=0
+          for(const key of ['pf3477','af2822','af5471']){
+           const next=results[key],old=snapshot.clubs[key]
+           if(!next||!valid(next.listed,53)||!valid(next.more,17)||!valid(next.examples,53)||
+              next.listed.length<Math.max(5,old.listed.length*.75)||next.listed.length>old.listed.length+10||
+              next.listed.some(i=>next.examples.includes(i))||old.asOf>day){
+            console.log(key,'retained previous list')
+            continue
+           }
+           const {listed,examples,more}=next
+           const entry={asOf:day,listed,examples,more,status:'checked'}
+           if(JSON.stringify(entry)!==JSON.stringify(old)){
+            snapshot.clubs[key]=entry
+            changes++
+           }
+          }
+          if(changes){
+           const content=Buffer.from(JSON.stringify(snapshot,null,2)+'\n').toString('base64')
+           const put=await fetch(endpoint,{method:'PUT',headers,redirect:'error',body:JSON.stringify({sha:file.sha,content,branch:'gym-inventory',message:'Update '+changes+' branch inventories from official gym pages · '+day})})
+           if(!put.ok)throw Error('Cannot save validated inventory '+put.status)
+           console.log(changes,'club lists refreshed')
+          }else console.log('No change')
+          JS
