@@ -1,0 +1,56 @@
+name: Check public gym equipment listings
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/club-listings.yml
+permissions: {}
+jobs:
+  check:
+    if: github.event.repository.private == false && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check that the official pages publish readable inventory sections
+        run: |
+          python3 - <<'PY'
+          import urllib.request as req, urllib.error as errors, urllib.robotparser as robot
+          import html, re, time
+          agent='PlateAndPace (+https://modgass.github.io/plateandpace/)'
+          class Local(req.HTTPRedirectHandler):
+              def redirect_request(self,request,fp,code,msg,headers,location):
+                  if location == request.full_url+'/':
+                      return super().redirect_request(request,fp,code,msg,headers,location)
+                  return None
+          def get(url):
+              try:
+                  r=req.build_opener(Local()).open(req.Request(url,headers={'User-Agent':agent}),timeout=10)
+                  with r:return r.status, r.read(2500000).decode('utf8','replace')
+              except errors.HTTPError as e:return e.code,''
+              except Exception:return 0,''
+          for host,clubs in [('https://www.planetfitness.com',[('/gyms/bloomington','3477','tons of equipment')]),('https://www.anytimefitness.com',[('/locations/bloomington-indiana-2822','2894','gym equipment'),('/locations/bloomington-indiana-5471','4264','gym equipment')])]:
+              status,rules=get(host+'/robots.txt')
+              if status not in [200,404] or '<html' in rules.lower():
+                  print(host,'cannot verify robots',status)
+                  continue
+              policy=robot.RobotFileParser()
+              policy.parse(rules.splitlines())
+              for path,addr,section in clubs:
+                  url=host+path
+                  if not policy.can_fetch(agent,url):
+                      print(path,'disallowed')
+                      continue
+                  time.sleep(max(2,policy.crawl_delay(agent) or 0))
+                  status,body=get(url)
+                  text=re.sub(r'[^a-z0-9]+',' ',html.unescape(re.sub(r'<[^>]+>',' ',body)).lower())
+                  ok=addr in text and section in text and 'cardio equipment' in text and 'strength equipment' in text
+                  print(path,status,'inventory' if ok else 'no published list visible')
+                  if ok:
+                      with open('.valid-source','a') as f:f.write(addr+'\n')
+                  if status in [403,429] or not ok:break
+          PY
+          if test -f .valid-source; then
+            echo "One or more listings are readable"
+          else
+            echo "::notice::Official listings unavailable. Keep the published date and equipment unchanged."
+          fi
