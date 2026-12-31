@@ -146,7 +146,7 @@ const PaceSetup=(()=>{
    '<label for="setup-town">'+(d.point?'Change area':'City and state or ZIP code')+'<input id="setup-town" type="search" placeholder="Enter a city or ZIP" autocomplete="off" maxlength="60"></label>'+
    '<div id="setup-places" aria-live="polite">'+d.found.map((r,i)=>action('found:'+i,esc(r.label)+ic('next',16),'area')).join('')+'</div>'+
    action('gps',ic('pin',17)+' Use my location once','btn wide')+
-   note('Location lookup stays on this device. GPS is optional and only used in this tab.')+
+   note(cloudPlan()?'Exact GPS stays here. Your nearest city or selected area syncs with your plan.':'Location lookup stays on this device. GPS is optional and only used in this tab.')+
    (!ready?notice('The US directory could not load. Continue without a location or reload and try again.'):'')
  }
  function budgetStep(){
@@ -235,7 +235,7 @@ const PaceSetup=(()=>{
    const alerts=(resets?notice(resets):'')+
     (d.point?.gps&&saved?notice('This GPS plan stays in the current tab. Your previously saved plan will not be overwritten.'):'')+
     (saved&&!d.point?.gps?notice('Creating this plan updates your saved meals on this device.'):'')+
-    (Journal.active()&&d.workout?notice('This updates your saved workout settings and keeps your logged sets.'):'')+
+    (!cloudPlan()&&Journal.active()&&d.workout?notice('This updates your saved workout settings and keeps your logged sets.'):'')+
     (PaceWeek.all().some(([i])=>meals[i]?.custom)&&!changed?notice('Building a new week replaces the current custom dishes.'):'')
    const stores=calendar&&d.point&&PaceWeek.withPrices(x,()=>PaceStores.priceList(totals(calendar.days.flat(),x,PP.extras),x,-1))
    return intro('check','Here’s your week.','Expand a day to see your meals and exercises. Review the grocery list before you create the plan.')+
@@ -246,9 +246,9 @@ const PaceSetup=(()=>{
      notice('I couldn’t fill every meal with these filters. Edit Meals or try fewer meals. Your exclusions are still in place.'))+
     (!hasTraining?notice('I couldn’t build every session with this equipment. Try another routine or equipment list.'):'')+
     '<div class="setup-summary">'+summary+'</div>'+alerts+
-    (!saved&&!d.point?.gps&&(!PP.extras.length||changed)?check('saveWeek','yes','Save meals, grocery list and training days in this browser',false):'')+
-    (d.workout&&!Journal.active()?check('saveRoutine','yes','Save workout settings and history in this browser',false):'')+
-    note('Saving is optional. Anyone using this browser can see saved plans. Exact GPS and gym information stay out of storage. Manage saving in Privacy and Workout history.')+
+    (!cloudPlan()&&!saved&&!d.point?.gps&&(!PP.extras.length||changed)?check('saveWeek','yes','Save meals, grocery list and training days in this browser',false):'')+
+    (!cloudPlan()&&d.workout&&!Journal.active()?check('saveRoutine','yes','Save workout settings and history in this browser',false):'')+
+    note(cloudPlan()?'Creating this week updates your account across devices. Your other guest saves stay separate.':'Saving is optional. Anyone using this browser can see saved plans. Exact GPS and gym information stay out of storage. Manage saving in Privacy and Workout history.')+
     (labels.length||d.caution?notice('Check labels and cross-contact with the provider. These preferences cannot verify allergy safety.'):'')+
     (d.caution?'<label class="check"><input type="checkbox" name="safety" required>I checked my exclusions and will confirm ingredients separately.</label>':'')
   })
@@ -269,7 +269,8 @@ const PaceSetup=(()=>{
   view='Meals';render();window.scrollTo(0,0)
   modal('Pace AI',`<div class="setup-done">${intro('check','Your week is ready.',workout?'Explore all seven days or start your first workout. You can ask me for changes any time.':'Open your meal plan or ask me to adjust it.')}
    ${action('meals','View my week '+ic('arrow',17),'btn dark wide')}${calendar.trip?btn('splitWalk','Shop by store','btn wide'):btn('cart','Weekly grocery list','btn wide')}${workout?action('workout','View workout','btn wide'):''}${action('chat',ic('spark',17)+' Ask Pace AI','btn coach-cta wide')}
-   ${note((saved?'Meal saving is on.':'Meals stay in this tab unless you enable saving.')+(workout?(Journal.active()?' Workout saving is on.':' Workout saving is separate.') :''))}</div>`)
+   ${!cloudPlan()&&globalThis.PaceAccount?btn('account','Save across devices '+ic('arrow',16),'btn subtle wide'):''}
+   ${note(cloudPlan()?'Your week syncs with your account.':(saved?'Meal saving is on.':'Meals stay in this tab unless you enable saving.')+(workout?(Journal.active()?' Workout saving is on.':' Workout saving is separate.') :''))}</div>`)
  }
  function paint(){
   const h=d.step,reviewing=h===6,opening=h===0,back=d.backToReview
@@ -283,6 +284,7 @@ const PaceSetup=(()=>{
   const msg=d.answer?'<div class="setup-reply" role="status">'+ic('spark',16)+'<span>'+esc(d.answer)+'</span></div>':''
   d.answer=''
   modal('Pace AI',`<div id="pace-welcome" data-step="${h}">
+   ${h<=0&&globalThis.PaceAccount?PaceAccount.entry():''}
    ${headline()}
    <form id="pace-onboard" autocomplete="off" novalidate>
     ${msg}${content}<p role="alert" id="setup-live"></p>

@@ -275,7 +275,7 @@ const PaceAI=(()=>{
     card+=PaceWeek.overview(s.week,x,t)
    }
    if(x.avoid.length||PP.extras.length||x.skips.length||PP.dietOf(x)!=='any')card+=warn('Check ingredients, labels, extras and cross-contact separately. These filters can’t verify allergy safety.')
-   card+='<small>Prices can change. Changes to budget or preferences rebuild the week. Meal swaps affect the selected day. '+(saved&&!spot?.gps&&!PP.extras.length?'Meal saving is on.':'Meal changes stay in this tab.')+'</small>'
+   card+='<small>Prices can change. Changes to budget or preferences rebuild the week. Meal swaps affect the selected day. '+(cloudPlan()?'Meal changes sync with your account.':saved&&!spot?.gps&&!PP.extras.length?'Meal saving is on.':'Meal changes stay in this tab.')+'</small>'
   }else if(delta.meals){
    const day=totals(s.rows,x),was=totals(plan,p)
    const cost=(d,z)=>money(d.used)+(unpriced(d,z)?' + unknown':'')
@@ -295,7 +295,7 @@ const PaceAI=(()=>{
    if(x.skipRecipes)card+=warn('Recipe items are currently excluded from checkout.')
    if(x.likes.some(k=>!day.rows.some(r=>PP.hasFood(r.m,k))))card+=warn('Some preferred foods aren’t in this combination.')
    if(x.avoid.length||PP.extras.length||x.skips.length||PP.dietOf(x)!=='any')card+=warn('Check ingredients, labels, extras and cross-contact separately. These filters can’t verify allergy safety.')
-   card+='<small>Estimated prices and nutrition. '+(saved&&!spot?.gps&&!PP.extras.length?'Meal saving is on.':'Meal changes stay in this tab.')+'</small>'
+   card+='<small>Estimated prices and nutrition. '+(cloudPlan()?'Meal changes sync with your account.':saved&&!spot?.gps&&!PP.extras.length?'Meal saving is on.':'Meal changes stay in this tab.')+'</small>'
   }
   if(delta.workout&&!s.week){
    card+=block('Workout',diff('Where',training.place,t.place)+diff('Level',training.level,t.level)+diff('Type',training.kind,t.kind)+
@@ -304,7 +304,7 @@ const PaceAI=(()=>{
     routine(t).map(m=>pair(m.name,setName(m,t))).join(''))
    if(t.done.length<training.done.length)card+=warn('Checkmarks for changed blocks will reset. Logged sets stay in your history.')
    if(Object.keys(training.swaps).length>Object.keys(t.swaps).length||Object.keys(training.sets).length>Object.keys(t.sets).length)card+=warn('Some exercise variations or set counts return to defaults.')
-   card+='<small>'+(Journal.active()?'Workout saving is on.':'Workout changes stay in this tab.')+'</small>'
+   card+='<small>'+(cloudPlan()?'Workout changes sync with your account.':Journal.active()?'Workout saving is on.':'Workout changes stay in this tab.')+'</small>'
   }
   return '<section class="pace-review" aria-label="Proposed changes"><span class="eyebrow">Preview · Scroll to apply ↓</span>'+card+
    '<div class="pace-buttons">'+button('apply','Apply changes','btn dark')+button('dismiss','Discard','btn')+'</div><small>Ask for another adjustment below, or apply this version.</small></section>'

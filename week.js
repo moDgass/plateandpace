@@ -241,22 +241,22 @@ const PaceWeek=(()=>{
   const {start,days,index,phases}=current
   return {start,days,index,phases,picked:current.picked,trip:PaceStores.saveTrip(current.trip)}
  }
- function progress(){
+ function progress(cloud=false){
   sync()
-  if(current&&training.place==='Home')return {start:current.start,checks:current.checks}
+  if(current&&(cloud||training.place==='Home'))return {start:current.start,checks:current.checks}
  }
- function restore(w){
+ function restore(w,cloud=false){
   if(!w||!datesValid(w.start)||!Number.isInteger(w.index)||w.index<0||w.index>6||
     !Array.isArray(w.phases)||w.phases.length!==7||!w.phases.every(q=>[0,1,null].includes(q))||
     !Array.isArray(w.days)||w.days.length!==7||
     !w.days.every(day=>Array.isArray(day)&&day.length===p.count&&day.every((row,j)=>Array.isArray(row)&&row.length===2&&
-     choices(slots(p)[j],p).includes(row[0])&&PP.sizes.includes(row[1])&&(!meals[row[0]].brand||row[1]===1))))return
+     (choices(slots(p)[j],p).includes(row[0])||cloud&&meals[row[0]]?.custom)&&PP.sizes.includes(row[1])&&(!meals[row[0]].brand||row[1]===1))))return
   current={start:w.start,index:w.index,days:w.days,phases:w.phases,checks:{},trip:PaceStores.restoreTrip(w.trip),picked:Array.isArray(w.picked)?w.picked.filter(v=>typeof v==='string'&&v.length<=400).slice(0,300):[]}
   plan=current.days[current.index]
  }
- function restoreChecks(data){
+ function restoreChecks(data,cloud=false){
   if(!current)return
-  if(data?.start===current.start&&training.place==='Home'){
+  if(data?.start===current.start&&(cloud||training.place==='Home')){
    for(let i=0;i<7;i++){
     const a=data.checks?.[i],t=session(current,training,i)
     if(t&&Array.isArray(a))current.checks[i]=[...new Set(a.filter(v=>Number.isInteger(v)&&v>=0&&v<routine(t).length))]

@@ -268,7 +268,7 @@ function selectServing(i,compare=false){
 }
 function pasteMenu(r){
  menuVenue=r
- modal('Paste a menu',`<p>${r.name} · ${r.addr}</p><p>Copy item names and prices from a menu you have. Put each price at the end of its line. This stays in this tab.</p>
+ modal('Paste a menu',`<p>${r.name} · ${r.addr}</p><p>Copy item names and prices from a menu you have. Put each price at the end of its line. Pasted text stays in this tab.${globalThis.PaceAccount?.active()?' Orders you add to your plan sync to your account.':''}</p>
  <form id="pasteFood"><label>Menu lines<textarea rows="7" name="lines" required maxlength="30000" placeholder="Chicken sandwich  $8.50&#10;Iced coffee  $3.00"></textarea></label>
  <p class="fine">Up to 250 items. Review imported prices. Exact chain matches include nutrition.</p><p role="alert" class="error"></p>${submit('Read menu')}${btn('restaurant:'+r.id,'Back to menu','textbtn')}</form>`)
  if($('#findServing')){$('#findServing').value=m.n;showServings()}
@@ -330,5 +330,5 @@ function placeOrder(i,d){
  if(cost!==orig.branch.price){m.branch.stamp='';m.branch.source='';m.branch.estimate='Your price'}
  if(slot==='extra')PP.extras.push({weekDay:PaceWeek.index(),n:m.n,link:m.branch.nut,source:m.branch.source,where:m.brand,cost,facts:m.facts,note:quoteText(m.branch)+' · '+m.branch.factNote})
  else{m.code='entry'+meals.length;plan[+slot]=[meals.push(m)-1,1]}
- variants=[];go('Meals');toast('Added '+m.n+' for this session')
+ variants=[];if(globalThis.PaceAccount?.active())persist();go('Meals');toast('Added '+m.n+(globalThis.PaceAccount?.active()?'':' for this session'))
 }

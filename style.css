@@ -1613,4 +1613,80 @@ nav button[aria-current]{color:#103f33;background:#e6f2de}
 #pace-sharing[hidden]{display:none}
 #pace-result .repeat-fast{margin-top:10px}
 @media(max-width:440px){.chat-mode .check{max-width:80px;line-height:1.4}}
+
+/* Account status and the sign-in sheet. */
+#pp-account{position:relative;flex:none;gap:7px;border-radius:30px;background:var(--forest);color:white;font-size:.86rem;min-height:42px;min-width:42px;padding:10px 15px;white-space:nowrap}
+#pp-account:hover{background:#23654a}
+#pp-account[data-sync]:not([data-sync=off]):after{content:"";border-radius:50%;width:9px;height:9px;position:absolute;top:-1px;right:0;background:var(--lime);border:2px solid white}
+#pp-account[data-sync=warn]:after{background:#ef9a22}
+#pp-account[data-sync=wait]:after{background:#83d7ee}
+.top #location{margin-left:auto;min-width:0;overflow-wrap:anywhere}
+.top nav{margin-inline:auto 0}
+.account-entry{display:flex;width:100%;gap:7px;border-radius:15px;padding:10px 8px;background:var(--light);color:var(--forest);font-size:.86rem;min-height:42px}
+.account-entry b{font-weight:740;text-decoration:underline;text-underline-offset:3px}
+.account-entry:hover{background:#dcefd9}
+.account-note:not([hidden]),.account-alert{background:#fff1d9;color:#673b08;font-size:.92rem;line-height:1.5;padding:13px 16px;border-radius:14px}
+.account-note:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px;flex-wrap:wrap}
+#account-body,.account-privacy{display:grid;gap:14px;grid-template-columns:minmax(0,1fr);color:var(--ink)}
+.account-hero{display:flex;align-items:flex-start;gap:16px;border-radius:20px;padding:24px 22px;background:radial-gradient(circle at 98% 120%,#39744c,transparent 55%),var(--forest);color:white}
+.account-symbol{display:grid;place-items:center;flex:none;width:45px;height:45px;background:var(--lime);border-radius:50%;color:var(--forest);transform:rotate(-20deg)}
+#account-body .account-hero h3{font-size:1.65rem;line-height:1.15;letter-spacing:-.03em;margin:1px 0 8px;color:white}
+#account-body .account-hero p{font-size:.94rem;line-height:1.5;margin:0;color:#e1f4e7}
+.account-perks,.account-card{display:grid;gap:11px;padding:6px 12px;list-style:none;font-size:.94rem;font-weight:530;margin:0}
+.account-perks li,.account-card>div:not(.between),.account-user{display:flex;align-items:center;gap:12px}
+.account-perks svg,.account-card svg,.account-user svg{flex:none;color:var(--forest)}
+.account-user{justify-content:center;color:var(--forest);font-size:.92rem}
+.account-google{width:100%;background:white;color:#1f1f1f;border:1px solid #747775;min-height:46px;padding:10px 16px;gap:12px;font:500 14px/20px Roboto,Arial,sans-serif;border-radius:30px}
+.account-google:hover{background:#f6f8fb}
+#account-body .fine{font-size:.88rem;line-height:1.5;margin:0;text-align:center}
+.account-facts{padding:12px 0;border-block:1px solid var(--border);color:#445e50;font-size:.91rem}
+.account-facts summary{color:var(--forest);font-weight:660;padding:3px}
+.account-facts p{margin:10px 0;line-height:1.6}
+.account-busy{font-size:.87rem;color:var(--green);text-align:center}
+.account-card{padding:17px 19px;background:#f6f9f3;border-radius:17px;border:1px solid #dce6d6;gap:7px;color:#365443;font-size:.89rem}
+.account-card>.between{flex-wrap:wrap;gap:5px;margin-bottom:6px;color:var(--forest)}
+.account-card strong{font-size:1.06rem}
+.account-card small{font-size:.82rem}
+.account-controls{display:flex;align-items:center;gap:10px;justify-content:space-between}
+#account-body .textbtn{min-height:41px}
+#account-body .account-danger{color:#9c3029}
+@media(max-width:1150px){
+ .top{gap:8px}
+ .top nav button{padding:11px 12px}
+ .top #location{max-width:178px}
+}
+@media(max-width:1050px){
+ #pp-account{padding:10px}
+ #pp-account span{position:absolute;clip-path:inset(50%);white-space:nowrap;width:1px;height:1px;overflow:hidden}
+ .top #location{max-width:157px}
+}
+@media(min-width:821px) and (max-width:960px){
+ .top .brand{font-size:1.34rem;white-space:nowrap}.top .brand svg{width:29px;margin:0}
+ .top nav button{font-size:.85rem;padding:10px 8px;gap:4px}
+ .top #location{max-width:142px;font-size:.8rem;padding:7px;gap:4px}
+}
+@media(max-width:820px){.top #location{max-width:40%}.top{column-gap:6px;row-gap:12px}}
+@media(max-width:490px){
+ .top .brand{font-size:1.25rem;white-space:nowrap}
+ .top .brand svg{width:29px;height:31px;margin:0}
+ .top #location{padding:9px 8px;max-width:calc(100% - 212px);font-size:.77rem;gap:3px}
+ .top #location svg:last-child{display:none}
+ .top nav button{padding:10px 3px}
+ .account-hero{padding:19px 16px;gap:12px}
+ .account-symbol{width:37px;height:37px}
+ #account-body .account-hero h3{font-size:1.46rem}
+ .account-entry{font-size:.82rem;gap:5px}
+}
+@media(max-width:370px){
+ .top .brand{font-size:1.14rem;gap:2px}
+ .top #location{max-width:calc(100% - 187px);font-size:.74rem;line-height:1.15}
+ .top #location svg{display:none}
+ .top nav button{font-size:.76rem}
+ #pp-account{min-width:38px;min-height:38px;padding:8px}
+ .account-hero{padding:16px 14px;gap:9px}
+ .account-card{padding:13px}
+ .account-entry>span{font-size:.76rem}
+ .account-entry svg:first-child{display:none}
+}
+
 .snapshot-note{padding:7px 12px;text-align:center;background:#e6f2e8;color:#244535;font-size:.84rem;line-height:1.5}.snapshot-note a{text-decoration:underline;text-underline-offset:2px}

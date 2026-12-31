@@ -4,6 +4,16 @@
 
 Pace AI builds a week of meals, workouts and groceries around your food budget, nutrition goals, nearby stores and schedule.
 
+## Google accounts and cross-device sync
+
+Open [Account](https://plateandpace.pages.dev/#account) in a regular browser. Choose **Sign in with Google**. On the first device, build a plan and choose **Save this plan & sync**. On another device, sign in with the same Google account and choose **Open saved plan**. Check for **Synced** before closing the tab. **Sync now** checks for changes from another device. Two different versions trigger a choice before either is replaced.
+
+Accounts are optional. The GitHub Pages preview and standalone file link to the main app for sign-in. Guest copies remain in their original browser and site. If you have a guest copy you want to keep, sign in from that copy on the main site. Opening a different account copy replaces unsaved changes in that tab.
+
+An account holds one active daily or weekly plan, its grocery items, quantities, prices, pantry and checklist, meal and snack checkmarks, training schedule and equipment, completion marks and the latest 300 exercise logs. It includes preferences such as food exclusions, budget and nutrition targets. Exact GPS, gym name, body measurements, pasted receipts and chat transcripts stay out of the sync record. GPS plans use a nearby city. Store and restaurant selections can still indicate your area.
+
+Sign-in lasts for the tab session. **Sign out** clears that tab's account copy. Use **Delete account** to remove the plan and Plate & Pace sign-in after Google verifies your identity. Guest copies are managed separately. [Firebase Spark](https://firebase.google.com/docs/projects/billing/firebase-pricing-plans) has free quotas. When sync is unavailable, keep the tab open and retry.
+
 ## Using the daily planner
 
 - **Set up the week.** Choose a goal or edit one of the starting prompts. Examples only fill the text box. In Meals, limit the cooking time per home recipe and pick a balanced menu, more variety or repeated recipes. The planner still checks dietary filters, nutrition targets and the cost of whole packages.

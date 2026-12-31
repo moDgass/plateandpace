@@ -135,7 +135,7 @@ function customSnack(){
  modal('Your own item','<form id="personal"><label>Food or drink<input name="title" maxlength="64" required></label><div class="split">'+['Calories','Protein (g)','Carbs (g)','Fat (g)'].map((l,j)=>field('f'+j,l,'',0,9999,.1)).join('')+'</div>'+field('price','Amount paid ($)','',0,2000,.01)+'<p class="fine">Enter totals for the portion you ate. Check all ingredients before adding.</p>'+submit('Add to today')+'</form>')
 }
 function appendFood(item){
- item.weekDay=PaceWeek.index();PP.extras.push(item);variants=[];go('Meals');toast('Added to your selected day')
+ item.weekDay=PaceWeek.index();PP.extras.push(item);variants=[];if(globalThis.PaceAccount?.active())persist();go('Meals');toast('Added to your selected day')
 }
 function extraList(){
  return '<div class="between section-title"><h2>Snacks & drinks</h2>'+btn('market','＋ Find an item','textbtn')+'</div>'+

@@ -20,31 +20,44 @@ const Journal=(()=>{
   if(last.effort==='easy'&&last.sets.length>=m.sets&&last.sets.every(s=>s[1]>=high))return 'You reached the top of the range comfortably at '+display+'. Repeat it or try the smallest available increase if your form stays steady.'
   return 'Try '+display+' again on the same setup if comfortable. Aim for '+low+'–'+high+' controlled reps.'
  }
- function persist(){
-  if(!saved)return
+ const cloudOn=()=>!!globalThis.PaceAccount?.active()
+ function record(cloud=false){
   const {split,phase,level,kind,mins,place,homeGear,figure,unit,effort,swaps,sets,done}=training
-  const prefs={split,phase,level,kind,mins,place,homeGear,figure,unit,effort,swaps:place==='Home'?swaps:{},sets,done:place==='Home'?done:[]}
-  try{localStorage.setItem(key,JSON.stringify({history,prefs,week:PaceWeek.progress()}))}
+  const prefs={split,phase,level,kind,mins,place,homeGear,figure,unit,effort,swaps:cloud||place==='Home'?swaps:{},sets,done:cloud||place==='Home'?done:[]}
+  if(cloud&&place==='Gym')prefs.equipment=training.gear[training.gym]??gyms[training.gym]?.[6]??[]
+  return {history,prefs,week:PaceWeek.progress(cloud)}
+ }
+ function persist(){
+  if(cloudOn()){PaceAccount.changed();return}
+  if(!saved)return
+  try{localStorage.setItem(key,JSON.stringify(record()))}
   catch{saved=false;toast('This browser could not save the workout. Your entries are still here.')}
  }
- function resume(){
+ function resume(fromCloud){
   try{
-   const data=JSON.parse(localStorage.getItem(key));if(!data)return
+   const data=fromCloud||JSON.parse(localStorage.getItem(key));if(!data)return
    const t=data.prefs,allowed=names(),choice=(k,list)=>list.includes(t[k])
    if(!Array.isArray(data.history)||!choice('split',Object.keys(splits))||!choice('phase',[0,1])||!choice('level',levels)||!choice('kind',['Strength','Calisthenics','Mixed','Aerobic'])||!choice('effort',['easy','hard','limit'])||!choice('place',['Home','Gym'])||!choice('figure',guides)||!choice('unit',units)||!Number.isInteger(t.mins)||t.mins!==0&&(t.mins<15||t.mins>180))return
    if(!Array.isArray(t.homeGear)||!t.homeGear.every(v=>[4,11,19,20].includes(v))||!Array.isArray(t.done))return
    const map=(data,max)=>Object.fromEntries(Object.entries(data).filter(([k,v])=>Object.hasOwn(patterns,k)&&Number.isInteger(v)&&v>=0&&v<max))
    Object.assign(training,{level:t.level,kind:t.kind,figure:t.figure,unit:t.unit,effort:t.effort,mins:t.mins,split:t.split,phase:t.phase,homeGear:t.homeGear,place:t.place,sets:map(t.sets,3),swaps:map(t.swaps,20)})
    for(const k in training.sets)if(!training.sets[k])delete training.sets[k]
+   if(fromCloud&&t.place==='Gym'){
+    // Equipment travels with the routine. Do not associate it with a different local club.
+    const equipment=[...new Set(t.equipment.filter(i=>Number.isInteger(i)&&i>=0&&i<machines.length))]
+    const row=['My gym','Saved equipment','Choose a nearby club to update',...origin(),'',equipment,'Equipment saved with your routine. Check availability before training.']
+    training.gym=gyms.push(row)-1;training.gear={[training.gym]:equipment}
+   }
    training.done=[...new Set(t.done.filter(i=>Number.isInteger(i)&&i>=0&&i<routine().length))]
-   PaceWeek.restoreChecks(data.week)
+   PaceWeek.restoreChecks(data.week,!!fromCloud)
    history=data.history.filter(r=>r&&allowed.has(r.name)&&Number.isFinite(r.time)&&r.time>0&&r.time<9e15&&units.includes(r.unit)&&['easy','ok','hard'].includes(r.effort)&&Array.isArray(r.sets)&&r.sets.length>=1&&r.sets.length<=2&&r.sets.every(a=>Array.isArray(a)&&a.length===2&&Number.isFinite(a[0])&&a[0]>=0&&a[0]<=2500&&Number.isInteger(a[1])&&a[1]>0&&a[1]<=500)).slice(0,300)
-   saved=true
+   saved=!fromCloud
+   return true
   }catch{}
  }
  function clear(){localStorage.removeItem(key);history=[];saved=false;training.done=[];PaceWeek.clearChecks()}
  function bar(){
-  return `<div class="training-bar"><div>${btn('history',ic('run')+'Workout history · '+history.length,'textbtn')}<small>${saved?'Saved in this browser':'Session only · saving is optional'}</small></div>
+  return `<div class="training-bar"><div>${btn('history',ic('run')+'Workout history · '+history.length,'textbtn')}<small>${cloudOn()?'Account sync on':saved?'Saved in this browser':'Session only · saving is optional'}</small></div>
    <div class="timer"><span id="rest" role="timer">Rest</span><button data-rest="60">60s</button><button data-rest="90">90s</button><button data-rest="120">2m</button><button data-rest="0" aria-label="Stop timer">×</button></div></div>`
  }
  function row(m){
@@ -68,14 +81,14 @@ const Journal=(()=>{
     <div id="rows">${table(m,record?record.sets.length:m.sets,sets,unit)}</div>
     <p class="fine">${cue(m)} Stop for pain or dizziness.</p>
     ${select('effortLog','How did these sets feel?',[['ok','Controlled'],['easy','Easy · reps left'],['hard','Too hard · reduce next time']],record?.effort||'ok')}
-    ${saved?'':check('remember','yes','Keep workouts and history in this browser',false)}
-    <small>${saved?'Saved in this browser. Manage this in Workout history.':'Without saving, entries are cleared on reload. Anyone using this browser can see saved workouts.'}</small>
+    ${cloudOn()||saved?'':check('remember','yes','Keep workouts and history in this browser',false)}
+    <small>${cloudOn()?'Exercise logs sync with your account.':saved?'Saved in this browser. Manage this in Workout history.':'Without saving, entries are cleared on reload. Anyone using this browser can see saved workouts.'}</small>
     ${submit(record?'Update entry':'Log workout sets')}${resumeAt!=null?'<button type="button" class="textbtn" data-focus="at:'+resumeAt+'">Back to this block</button>':''}</form>`)
   $('#rows').dataset.unit=unit
  }
  function list(){
-  modal('Workout history',`<p class="fine">${saved?'Saving is on.':'Session only.'} Save up to 300 exercise logs and your routine on this browser. Your exact location, gym, machine checklist and chat messages stay out of history. Anyone sharing this browser can see saved entries.</p>
-   ${action('save',saved?'Stop saving and remove saved copy':'Save workouts on this device','btn subtle wide')}
+  modal('Workout history',`${cloudOn()?'<p class="fine">Your account keeps your most recent 300 exercise logs, equipment and routine. Your gym name stays on this device.</p>'+btn('account','Manage account','btn subtle wide'):`<p class="fine">${saved?'Saving is on.':'Session only.'} Save up to 300 exercise logs and your routine on this browser. Your exact location, gym, machine checklist and chat messages stay out of history. Anyone sharing this browser can see saved entries.</p>
+   ${action('save',saved?'Stop saving and remove saved copy':'Save workouts on this device','btn subtle wide')}`}
    ${history.map((r,i)=>`<article class="entry"><small>${since(r.time)} · ${r.effort==='ok'?'Controlled':r.effort==='hard'?'Challenging':'Easy'}</small><h3>${r.name}</h3><p>${weights(r.sets,r.unit)}</p><div class="between">${action('edit:'+i,'Edit sets')}${action('delete:'+i,'Delete')}</div></article>`).join('')||'<p class="hint">Use Log sets next to any lift. You’ll see your last weight and reps here and on that exercise.</p>'}
    ${history.length?action('clear','Delete all workout entries','btn wide'):''}`)
  }
@@ -121,7 +134,7 @@ const Journal=(()=>{
   const action=(key,label,cls='textbtn')=>'<button type="button" class="'+cls+'" data-focus="'+key+'">'+label+'</button>'
   if(!m){
    modal('Session complete',`<div class="focus-finish"><div class="guide-mark">${ic('check',34)}</div>
-    <h3>${routineName()}</h3><p>${n} of ${n} blocks finished. ${saved?'Your workout history is saved on this device.':'Your progress is in this tab.'}</p>
+    <h3>${routineName()}</h3><p>${n} of ${n} blocks finished. ${cloudOn()?'Your progress syncs with your account.':saved?'Your workout history is saved on this device.':'Your progress is in this tab.'}</p>
     ${btn('close','Back to workouts','btn dark wide')}${action('at:0','Review session','btn subtle wide')}${btn('history','Workout history','textbtn')}</div>`)
    return
   }
@@ -181,10 +194,11 @@ const Journal=(()=>{
   const [command,idx]=b.dataset.book.split(':')
   if(command==='edit')return log(null,+idx)
   if(command==='save'){
+   if(cloudOn())return
    if(saved){try{localStorage.removeItem(key)}catch{toast('Remove saved data through browser settings.');return}}
    saved=!saved
   }else if(command==='delete'&&confirm('Remove this entry from workout history?'))history.splice(+idx,1)
-  else if(command==='clear'&&confirm('Delete the whole workout log here and in this browser?'))history=[]
+  else if(command==='clear'&&confirm(cloudOn()?'Remove the workout log from your account on all devices?':'Delete the whole workout log here and in this browser?'))history=[]
   persist();render();list()
  })
  document.addEventListener('change',e=>{
@@ -209,7 +223,7 @@ const Journal=(()=>{
   current=null;persist();render()
   if(id>=0)list()
   else if(resumeAt!=null)nextBlock(resumeAt)
-  else{dialog.close();toast(saved?'Sets saved on this device':'Sets logged for this tab');$('[data-do="log:'+m.k+'"]')?.focus({preventScroll:true})}
+  else{dialog.close();toast(cloudOn()?'Sets logged · check Account for sync status':saved?'Sets saved on this device':'Sets logged for this tab');$('[data-do="log:'+m.k+'"]')?.focus({preventScroll:true})}
  })
- return {bar,row,log,history:list,persist,resume,clear,enable:()=>{saved=true},active:()=>saved}
+ return {bar,row,log,history:list,persist,resume,record,clear,enable:()=>{saved=true},active:()=>saved&&!cloudOn()}
 })()

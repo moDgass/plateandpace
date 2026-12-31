@@ -53,6 +53,7 @@ function photo(i){
 const addr=i=>branch(i,p.area)
 const portion=q=>q===1?'1 serving':q+' servings'
 const main=$('main'),dialog=$('dialog')
+const cloudPlan=()=>!!globalThis.PaceAccount?.active()
 let view='Meals',p=defaults(),plan=[],saved=false,filter='All',variants=[]
 let training={place:'Home',kind:'Strength',mins:40,gym:0,gear:{},homeGear:[],done:[],split:'full',phase:0,effort:'easy',level:'Beginner',figure:'Male',unit:'lb',swaps:{},sets:{}}
 const key='plate-pace-pilot-v1'
@@ -68,8 +69,8 @@ const MealProgress=(()=>{
   remember=Array.isArray(values)
   logged=new Set(remember?values.slice(0,28).filter(k=>typeof k==='string'&&k.length<1500):[])
  }
- function record(){
-  if(!remember)return
+ function record(force=false){
+  if(!force&&!remember)return
   return PaceWeek.all().map((r,k)=>id(info(r,p),k%p.count,Math.floor(k/p.count))).filter(k=>logged.has(k))
  }
  function stats(i=PaceWeek.index()){
@@ -125,17 +126,20 @@ const MealProgress=(()=>{
    }).join('')}
    ${plan.map((r,j)=>'<div class="between food-check"><span>'+slots(p)[j]+' · '+meals[r[0]].n+'</span>'+control(info(r,p),j)+'</div>').join('')}
    ${PaceWeek.extras().map(r=>'<div class="between food-check"><span>'+r.n+'</span>'+control(r,PP.extras.indexOf(r),true)+'</div>').join('')}
-   <p class="fine">${saved&&!spot?.gps&&!PP.extras.length&&!PaceWeek.all().some(([i])=>meals[i].custom)?
+   <p class="fine">${cloudPlan()?'Meal and snack checkmarks sync with this account.':saved&&!spot?.gps&&!PP.extras.length&&!PaceWeek.all().some(([i])=>meals[i].custom)?
     'You can save these meal checkmarks with your plan on this device. Anyone using this browser profile can see them.':'Checkmarks stay in this tab. To keep them, enable saving for a plan with standard meals and no GPS or extra items.'}</p>
-   ${saved&&!spot?.gps&&!PP.extras.length&&!PaceWeek.all().some(([i])=>meals[i].custom)?btn('rememberMeals',remember?'Stop saving checkmarks & clear saved marks':'Remember meal checkmarks on this device','btn subtle wide'):btn('privacy','Manage saving','textbtn')}
+   ${cloudPlan()?btn('account','Manage sync','textbtn'):saved&&!spot?.gps&&!PP.extras.length&&!PaceWeek.all().some(([i])=>meals[i].custom)?btn('rememberMeals',remember?'Stop saving checkmarks & clear saved marks':'Remember meal checkmarks on this device','btn subtle wide'):btn('privacy','Manage saving','textbtn')}
    ${btn('close','Done','btn dark wide')}</div>`)
  }
  return {control,toggle,stats,line,show,choose,revert,read,record,
+  snackFlags:()=>PP.extras.map(a=>snacks.has(a)),
+  applyFlags:flags=>{snacks=new WeakSet(PP.extras.filter((a,i)=>flags?.[i]===true))},
   forget:()=>{remember=false},save:()=>{remember=!remember;persist();show()}}
 })()
 
 function persist(){
  PaceWeek.sync()
+ if(cloudPlan()){PaceAccount.changed();return}
  if(!saved||spot?.gps||PP.extras.length||!plan.length||PaceWeek.all().some(([i])=>!!meals[i].custom))return
  try{localStorage.setItem(key,JSON.stringify({version:5,p,plan,spot,week:PaceWeek.record(),mealChecks:MealProgress.record()}))}
  catch{saved=false;toast('Saving is blocked. This plan stays in this tab.')}
@@ -444,7 +448,7 @@ function menu(){
  <div><strong>${t.missing||t.unpriced?"Known subtotal":"Est. checkout"}</strong><strong>${money(t.checkout)}${t.missing||t.unpriced?'+':''}</strong></div></div>
  ${offer?.use?'<p class="fine">Shopping at '+PaceStores.branchNames(offer)+'. Recipe costs use your original store for reference.</p>'+btn('splitWalk','Shop by store '+ic('arrow'),'btn dark wide'):`<p class="fine">${!weekly&&selectedMarket()?selectionLabel()+' · ':''}Portions cost ${money(t.portion)}${t.portionMissing?' + unpriced items':''}. Checkout includes full packages, excluding pantry items.</p>${packShortcut(t)}`}${btn('cart',(offer?.use?'Prices & pantry':'View shopping list')+' '+ic('arrow'),'btn subtle wide')}${btn('compare',ic('swap',16)+'Compare grocery prices','btn dark wide')}${btn('shop',ic('search',16)+'Find a product','btn subtle wide')}</section>
  <section class="pacer"><div class="badge">${ic('Workouts',23)}</div><div><span class="eyebrow">${weekly?PaceWeek.title():'Today’s workout'}</span><h3>${PaceWeek.workoutName()}</h3><p>${PaceWeek.rest()?'Recovery':training.mins?training.mins+' min':'No time limit'} · ${placeName()}</p></div><button class="round" data-go="Workouts" aria-label="Open workout">${ic('arrow',19)}</button></section>
- <button class="textbtn save" data-do="privacy">${ic(saved?'check':'info',16)}${saved&&!PP.extras.length&&!PaceWeek.all().some(([i])=>meals[i].custom)?'Saved on this device':'Session only · Manage saving'}</button></aside></div>
+ <button class="textbtn save" data-do="privacy">${ic(saved||cloudPlan()?'check':'info',16)}${cloudPlan()?'Account sync · Manage saving':saved&&!PP.extras.length&&!PaceWeek.all().some(([i])=>meals[i].custom)?'Saved on this device':'Session only · Manage saving'}</button></aside></div>
  <p class="caution">Prices in USD. Dated listings can change. Unconfirmed prices and nutrition are estimates. Add taxes, tips or delivery in the shopping list. Food images are illustrations.</p>`
 }
 
@@ -909,7 +913,7 @@ function custom(r,i){
  <div class="split">${select('slot','Replace',slots(p).map((s,k)=>[k,s]).filter(([,s])=>s==='Lunch'||s==='Dinner'),slots(p).indexOf('Lunch'))}
  ${field('cost','Local price ($)','',0,2000,.01)}${['Calories (kcal)','Protein (g)','Carbs (g)','Fat (g)'].map((l,j)=>field('m'+j,l,f[j],0,9999,.1)).join('')}</div>
  ${confirmFood()}
- <p class="fine">One order. Confirm any prefilled values with this branch. Your entry applies to this session. Automatic plans keep your cooking preference.</p>
+ <p class="fine">One order. Confirm any prefilled values with this branch. ${cloudPlan()?'Selected orders sync with your account.':'Your entry applies to this session.'} Automatic plans keep your cooking preference.</p>
  <p role="alert" class="error"></p>${submit('Add to my plan')}</form>`)
 }
 async function loadPlaces(){
@@ -935,7 +939,7 @@ function gear(i){
  modal(name+' · '+sub,`<p>${address} ${url&&!url.includes('google.com/maps')&&!url.includes('openstreetmap.org')?ext(url,'Official site'):''}</p>
  <p>${note}</p><p class="fine">${known.length?'Listed by this club: '+known.map(k=>machines[k]).join(', ')+'.':'An empty list means unknown availability.'} Choose only equipment you can use today.</p>
  <form id="gear" data-index="${i}"><div class="checks">${machines.map((n,j)=>check('machine',j,n,gearFor(i).includes(j))).join('')}</div>
- <p class="fine">Your checkmarks only affect this session and never change public listings. Unchecked machines stay out of the routine.</p>${submit('Use this gym')}</form>`)
+ <p class="fine">${cloudPlan()?'Your equipment choices sync with your routine. Your club name stays here.':'Your checkmarks only affect this session and never change public listings.'} Unchecked machines stay out of the routine.</p>${submit('Use this gym')}</form>`)
 }
 const placeName=()=>training.place==='Home'?'At home':gyms[training.gym]?.[0]||'Gym'
 function sources(){
@@ -951,10 +955,10 @@ function sources(){
  <h3>How recommendations work</h3><p>We compare combinations of available meals. We prioritize staying within budget, then consider cooking preferences, favorite restaurant, calories, protein and portions. The generator offers full restaurant orders and variable home servings. You can override its picks. Targets are examples until you change them. ${ext(refs.energy,'Adult energy equations')}.</p>`)
 }
 function privacy(){
- modal('Privacy & reset',`<p>Your plan runs on this device. GitHub Pages receives web requests, including your IP address, when you load this site. The built-in place directory works offline. Barcode photos are decoded in your browser with ZXing. Product searches and Walmart cart imports run on this device. Pasted cart text is never sent to the price service. Confirmed product names, quantities and prices are saved in this browser if saving is on. Search local map sends your location rounded to three decimals and your network address to Overpass only when selected. That map request excludes nutrition and budget inputs. External links open other providers. A Walmart search link includes the selected product name and package. Pasted receipt text stays in this tab. Only a confirmed amount and its date are used as a price. Map searches share the displayed area or destination with Apple Maps or Google Maps. Fuel matching happens on your device using a national download. Online driving checks are optional. ${PaceRoads.disclosure()} You can request one check or enable automatic checks on your weekly plan. Turn them off in the route planner. Route results stay in this tab. A round-trip Google Maps link shares a similarly rounded start and your selected stops when opened. Packaged-food search downloads a static list of labels on first use. Your queries stay in the browser. The GitHub Pages copy uses a menu and price snapshot. Live price checks are available on the Cloudflare app. The two sites store plans separately.</p>
- <p>${saved?'Saving is on.':'Saving is off.'} Saving remembers your seven-day calendar, shopping checkmarks, store plan, gas and time settings, automatic route preference, radius and entered store prices for the list, scheduled training days, shopping list, chosen products, store prices, budget, targets, filters, standard meals, grocery prices, pantry and selected city or ZIP in this browser. Anyone with this browser profile may see them. Precise GPS, body measurements, custom dishes, additional items and workout progress are excluded. Pace AI setup keeps location lookups, the optional calculator and quick choices on your device. Only Send to AI shares typed setup text and the step name with Cloudflare Workers AI. On-device setup and guided chat work without the model. Optional AI chat sends your message, up to two recent exchanges and a short summary of your meal and workout plan to Cloudflare Workers AI when you send. You can inspect the summary before sending. Keep private details out of messages. We keep chat in memory until you close it. The app does not save a chat log. A temporary request limit uses your network address. Meal checkmarks are saved with your plan only if you turn that on in Meal progress. Workout history has its own saving setting under Workouts.</p>
- ${spot?.gps||PP.extras.length||PaceWeek.all().some(([i])=>!!meals[i].custom)?'<p class="notice">GPS sessions, custom meals and extra items stay in this tab. A previously saved plan stays unchanged. Choose a city and built-in dishes to enable saving.</p>':btn('save',saved?'Stop saving and clear saved copy':'Save on this device','btn dark wide')}
- ${btn('reset','Reset plan and delete stored data','btn wide')}`)
+ modal('Privacy & reset',`${globalThis.PaceAccount?.privacy()||''}<p>Your plan runs on this device. GitHub Pages receives web requests, including your IP address, when you load this site. The built-in place directory works offline. Barcode photos are decoded in your browser with ZXing. Product searches and Walmart cart imports run on this device. Pasted cart text is never sent to the price service. Confirmed product names, quantities and prices are included in the plan you choose to save. Search local map sends your location rounded to three decimals and your network address to Overpass only when selected. That map request excludes nutrition and budget inputs. External links open other providers. A Walmart search link includes the selected product name and package. Pasted receipt text stays in this tab. Only a confirmed amount and its date are used as a price. Map searches share the displayed area or destination with Apple Maps or Google Maps. Fuel matching happens on your device using a national download. Online driving checks are optional. ${PaceRoads.disclosure()} You can request one check or enable automatic checks on your weekly plan. Turn them off in the route planner. Route results stay in this tab. A round-trip Google Maps link shares a similarly rounded start and your selected stops when opened. Packaged-food search downloads a static list of labels on first use. Your queries stay in the browser. The GitHub Pages copy uses a menu and price snapshot. Live price checks and Google sign-in are available on the Cloudflare app. Guest plans stay on the site where you saved them.</p>
+ <p>${cloudPlan()?'Your guest copy is separate.':saved?'Guest saving is on.':'Guest saving is off.'} Optional guest saving remembers your seven-day calendar, shopping checkmarks, store plan, gas and time settings, automatic route preference, radius and entered store prices for the list, scheduled training days, shopping list, chosen products, store prices, budget, targets, filters, standard meals, grocery prices, pantry and selected city or ZIP in this browser. Anyone with this browser profile may see them. Precise GPS, body measurements, custom dishes, additional items and workout progress are excluded. Pace AI setup keeps location lookups, the optional calculator and quick choices on your device. Only Send to AI shares typed setup text and the step name with Cloudflare Workers AI. On-device setup and guided chat work without the model. Optional AI chat sends your message, up to two recent exchanges and a short summary of your meal and workout plan to Cloudflare Workers AI when you send. You can inspect the summary before sending. Keep private details out of messages. We keep chat in memory until you close it. The app does not save a chat log. A temporary request limit uses your network address. In guest mode, choose whether to keep checkmarks in Meal progress and workout logs in Workout history.</p>
+ ${cloudPlan()?'':spot?.gps||PP.extras.length||PaceWeek.all().some(([i])=>!!meals[i].custom)?'<p class="notice">GPS sessions, custom meals and extra items stay in this tab. A previously saved plan stays unchanged. Choose a city and built-in dishes to enable saving.</p>':btn('save',saved?'Stop saving and clear saved copy':'Save on this device','btn dark wide')}
+ ${cloudPlan()?'':btn('reset','Reset plan and delete stored data','btn wide')}`)
 }
 
 function replan(){if(PaceWeek.active()){PaceWeek.refit(false);return}variants=[];const a=plans(p)[0];if(a)plan=a}
@@ -1057,9 +1061,10 @@ document.addEventListener('click',e=>{
  case 'checkStore':checkMarket(i);break
  case 'refreshList':checkList();break
  case 'sources':sources();break
+ case 'account':PaceAccount.open();break
  case 'privacy':privacy();break
- case 'save':if(saved){try{localStorage.removeItem(key)}catch{toast('Use browser settings to remove site data.');break}}saved=!saved;if(!saved)MealProgress.forget();update(saved?'Saving enabled':'Saved copy removed');break
- case 'reset':if(confirm('Clear the plan, personal choices and locally saved copy?')){
+ case 'save':if(cloudPlan())break;if(saved){try{localStorage.removeItem(key)}catch{toast('Use browser settings to remove site data.');break}}saved=!saved;if(!saved)MealProgress.forget();update(saved?'Saving enabled':'Saved copy removed');break
+ case 'reset':if(cloudPlan())break;if(confirm('Clear the plan, personal choices and locally saved copy?')){
   try{localStorage.removeItem(key);Journal.clear()}catch{toast('Use browser settings to remove site data.');break}
   location.reload()
  }break
@@ -1270,7 +1275,7 @@ document.addEventListener('submit',e=>{
   if(conflicts.length){f.querySelector('.error').textContent='Check the ingredients. The item name suggests a conflict with '+conflicts.join(', ')+'.';return}
   if(!n||confirmFood()&&!v('confirmed')){f.querySelector('.error').textContent='Enter a name and confirm your food preferences with the restaurant.';return}
   const a=meals.push({custom:true,n,brand:r.name,unchecked:true,facts:[0,1,2,3].map(j=>+v('m'+j)),avoid:[],how:'One order using the price and nutrients you entered.',branch:{key:r.key,addr:r.addr,link:homepage(r),price:Math.round(+v('cost')*100)}})-1
-  plan[+v('slot')]=[a,1];variants=[];go('Meals');toast('Added for this session');return
+  plan[+v('slot')]=[a,1];variants=[];if(cloudPlan())persist();go('Meals');toast(cloudPlan()?'Added to your plan':'Added for this session');return
  }
  if(f.id==='gear'){
   training.place='Gym';training.swaps={};training.gear[i]=d.getAll('machine').map(Number);training.gym=i;training.done=[]
@@ -1282,9 +1287,9 @@ document.addEventListener('submit',e=>{
  if(f.id==='portion')plan[i]=[plan[i][0],+v('q')]
  rebuild()
 })
-function resume(){
+function resume(fromCloud){
  try{
-  const file=JSON.parse(localStorage.getItem(key))
+  const file=fromCloud||JSON.parse(localStorage.getItem(key))
   if(![2,3,4,5].includes(file?.version))return
   const pref=file.p
   if(![-1,0,1,2].includes(pref.area)||!['home','mix','out'].includes(pref.style)||!['portion','cart'].includes(pref.basis)||
@@ -1301,14 +1306,25 @@ function resume(){
   if(!Array.isArray(p.skips)||!p.skips.every(k=>Object.hasOwn(foodTags,k)))throw Error()
   listLocation()
   if(!favorites().includes(p.favorite))p.favorite='Any'
-  if(p.groceryStore&&!selectedMarket())throw Error()
+  if(fromCloud)PaceAccount.restoreMenu(file)
+  if(p.groceryStore&&!selectedMarket()){
+   if(!fromCloud)throw Error()
+   delete p.groceryStore;delete p.groceryMode;delete p.checkedPrices;p.shop=0
+  }
   restoreBuys();restoreMarket();checkedChoices()
-  plan=file.plan.length===p.count&&file.plan.every(([i,q],j)=>(file.version===5||i<(file.version>=3?PP.previousMealCount:20))&&choices(slots(p)[j],p).includes(i)&&PP.sizes.includes(q)&&(!meals[i].brand||q===1))?file.plan:plans(p)[0]
+  plan=file.plan.length===p.count&&file.plan.every(([i,q],j)=>(file.version===5||i<(file.version>=3?PP.previousMealCount:20))&&(choices(slots(p)[j],p).includes(i)||fromCloud&&meals[i]?.custom)&&PP.sizes.includes(q)&&(!meals[i].brand||q===1))?file.plan:fromCloud?null:plans(p)[0]
   if(!plan)throw Error()
-  PaceWeek.restore(file.week);MealProgress.read(file.mealChecks);saved=true
+  PaceWeek.restore(file.week,!!fromCloud);MealProgress.read(file.mealChecks);saved=!fromCloud
+  if(fromCloud){
+   if(file.week&&!PaceWeek.active())throw Error()
+   MealProgress.applyFlags(file.snackFlags)
+  }
+  return true
  }catch{PaceWeek.install(null);p=defaults();spot=null;saved=false;listLocation();syncPurchases();plan=plans(p)[0]||[]}
 }
 function openLocationLink(){
+ if(cloudPlan()&&location.hash.includes('bloomington'))return
+ if(location.hash==='#account'){PaceAccount.open();return}
  if(['#setup','#week'].includes(location.hash))PaceSetup.open()
  if(location.hash==='#route')PaceRoute.show()
  if(location.hash==='#pace')PaceAI.open()
@@ -1325,12 +1341,12 @@ function openLocationLink(){
  }
  if(location.hash==='#products')shoppingSearch()
  if(location.hash==='#products-walmart'&&ready){
-  if(!saved&&!spot&&national.zips['48176'])setArea(-1,{label:'ZIP 48176',xy:national.zips['48176'].map(x=>x/1e4)},true)
+  if(!saved&&!cloudPlan()&&!spot&&national.zips['48176'])setArea(-1,{label:'ZIP 48176',xy:national.zips['48176'].map(x=>x/1e4)},true)
   shoppingSearch('Doritos')
  }
  if(location.hash==='#compare')compareOpen()
  if(['#compare-bloomington','#products-bloomington','#walmart-bloomington','#prices-bloomington'].includes(location.hash)&&ready){
-  if(!saved&&!spot){
+  if(!saved&&!cloudPlan()&&!spot){
    const town=national.places.find(r=>r[4]==='bloomingtonin')
    if(town)setArea(-1,{label:'Bloomington, IN',xy:[town[2]/1e4,town[3]/1e4]},true)
   }
@@ -1345,7 +1361,7 @@ function openLocationLink(){
  if(location.hash==='#locate'&&ready){go('Nearby');areaPicker()}
  if(location.hash==='#packages'){go('Meals');packPicker();return}
  if(['#bloomington','#plan-bloomington','#packs-bloomington','#inkwell'].includes(location.hash)&&ready){
-  if(!saved&&!spot){
+  if(!saved&&!cloudPlan()&&!spot){
    const town=national.places.find(r=>r[4]==='bloomingtonin')
    if(town)setArea(-1,{label:'Bloomington, IN',xy:[town[2]/1e4,town[3]/1e4]},true)
   }
@@ -1366,14 +1382,18 @@ async function start(){
   $('#location').disabled=true
   toast('Unable to open place data. Try a current version of Chrome, Edge, Safari or Firefox.')
  }
- listLocation();syncPurchases();plan=plans(p)[0]||[];resume();Journal.resume();PaceWeek.align();render()
+ listLocation();syncPurchases();plan=plans(p)[0]||[]
+ const account=await globalThis.PaceAccount?.start()
+ if(!account){resume();Journal.resume()}
+ PaceWeek.align();render()
+ globalThis.PaceAccount?.mounted()
  prices.then(()=>{if(spot&&PaceWeek.active()&&!dialog.open&&view==='Meals')render()})
  document.addEventListener('visibilitychange',()=>{
   if(!document.hidden)PaceRoads.refresh().then(()=>{if(spot&&PaceWeek.active()&&!dialog.open&&view==='Meals')render();PaceRoute.expire()})
  })
  window.addEventListener('hashchange',openLocationLink)
- openLocationLink()
- if(!location.hash)PaceSetup.open(saved||Journal.active())
+ if(!account||location.hash==='#account')openLocationLink()
+ if(!account&&!location.hash&&!dialog.open)PaceSetup.open(saved||Journal.active())
 }
 start().catch(()=>{
  main.innerHTML='<section class="panel"><h1>Some planner files didn’t load</h1><p>Check your connection, then reload Plate &amp; Pace. Your saved plan stays on this device.</p><button class="btn dark" data-do="reload">Reload app</button></section>'
